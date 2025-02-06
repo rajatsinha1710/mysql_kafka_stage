@@ -106,7 +106,6 @@ public class DataStreamLive {
             "cod",
             "order_id",
 //            "shipment_id",
-//            "device_id",
             "awb_code_status",
             "applied_weight",
             "charged_weight",
@@ -250,14 +249,14 @@ public class DataStreamLive {
                             // Remove "after_" prefix from field name
                             String fieldNameWithoutPrefix = field.name().substring("after_".length());
                             Object fieldValue = record.get(field.name());
-                        if(fieldNameWithoutPrefix.equals("cost")) {
-                            int x = 0;
-                        }
+                            if(fieldNameWithoutPrefix.equals("cost")) {
+                                int x = 0;
+                            }
                             // Handle field value types (ByteBuffer, Utf8, etc.)
-                       /**     if (fieldValue instanceof ByteBuffer) {
-                                // Convert ByteBuffer to String
-                                fieldValue = new String(((ByteBuffer) fieldValue).array(), StandardCharsets.UTF_8).trim();
-                            }**/
+                            /**     if (fieldValue instanceof ByteBuffer) {
+                             // Convert ByteBuffer to String
+                             fieldValue = new String(((ByteBuffer) fieldValue).array(), StandardCharsets.UTF_8).trim();
+                             }**/
                             else if (fieldValue instanceof Utf8) {
                                 // Convert Utf8 to String
                                 fieldValue = fieldValue.toString();

@@ -1,8 +1,6 @@
 package com.example;
 
 import com.google.gson.Gson;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import org.apache.avro.Schema;
@@ -26,13 +24,9 @@ import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import java.io.File;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -41,8 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
-import com.example.AvroBigDecimalUtil;
 
 public class DataStreamLive {
 
@@ -60,7 +52,7 @@ public class DataStreamLive {
             "courier",
             "sr_courier_id",
             "awb",
-//            "entry_tax",
+            "entry_tax",
             "awb_assign_date",
             "method",
             "channel_shipment_id",
@@ -68,10 +60,10 @@ public class DataStreamLive {
             "dimensions",
             "volumetric_weight",
             "quantity",
-//            "cost",
-//            "tax",
-//            "cod_charges",
-//            "total",
+            "cost",
+            "tax",
+            "cod_charges",
+            "total",
             "seller_address",
             "pickup_address_id",
             "shipping_address",
@@ -208,7 +200,7 @@ public class DataStreamLive {
                     .setBootstrapServers(bootstrapServers)
                     .setTopics(inputTopic)
                     .setGroupId(groupId)
-                    .setStartingOffsets(OffsetsInitializer.earliest())
+                    .setStartingOffsets(OffsetsInitializer.latest())
                     .setProperties(properties)
                     .setValueOnlyDeserializer(
                             ConfluentRegistryAvroDeserializationSchema.forGeneric(inputSchema, schemaRegistryUrl))
@@ -258,14 +250,20 @@ public class DataStreamLive {
                             // Remove "after_" prefix from field name
                             String fieldNameWithoutPrefix = field.name().substring("after_".length());
                             Object fieldValue = record.get(field.name());
-
+                        if(fieldNameWithoutPrefix.equals("cost")) {
+                            int x = 0;
+                        }
                             // Handle field value types (ByteBuffer, Utf8, etc.)
-                            if (fieldValue instanceof ByteBuffer) {
+                       /**     if (fieldValue instanceof ByteBuffer) {
                                 // Convert ByteBuffer to String
                                 fieldValue = new String(((ByteBuffer) fieldValue).array(), StandardCharsets.UTF_8).trim();
-                            } else if (fieldValue instanceof Utf8) {
+                            }**/
+                            else if (fieldValue instanceof Utf8) {
                                 // Convert Utf8 to String
                                 fieldValue = fieldValue.toString();
+                            }
+                            else if (fieldValue instanceof BigDecimal) {
+                                fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) fieldValue, outputSchema, fieldNameWithoutPrefix);
                             }
 
                             // Add the field to the finalJson with the clean field name
@@ -279,7 +277,7 @@ public class DataStreamLive {
                 String awbCode = record.get("after_awb") != null ? record.get("after_awb").toString() : null;
 
                 // Query MySQL for AWB details and apply transformations
-                Map<String, Object> awbDetails = queryMySQLWithPrefix("awbs", "awb_code", awbCode, "awb_", AWBS_TABLE_FIELDS);
+                Map<String, Object> awbDetails = MysqlQueryUtil.queryWithPrefix("awbs", "awb_code", awbCode, "awb_", AWBS_TABLE_FIELDS);
                 awbDetails.replaceAll((key, value) -> {
                     if (value instanceof Boolean) {
                         return (boolean) value ? 1 : 0; // Convert Boolean to Integer
@@ -290,7 +288,7 @@ public class DataStreamLive {
                 });
 
                 // Query MySQL for Order details and apply transformations
-                Map<String, Object> orderDetails = queryMySQLWithPrefix("orders", "id", orderId, "order_", ORDERS_TABLE_FIELDS);
+                Map<String, Object> orderDetails = MysqlQueryUtil.queryWithPrefix("orders", "id", orderId, "order_", ORDERS_TABLE_FIELDS);
                 orderDetails.replaceAll((key, value) -> {
                     if (value instanceof Boolean) {
                         return (boolean) value ? 1 : 0;
@@ -347,7 +345,7 @@ public class DataStreamLive {
                                     .setTopic(outputTopic)
                                     .setValueSerializationSchema(
                                             ConfluentRegistryAvroSerializationSchema.forGeneric(
-                                                    outputTopic, outputSchema, schemaRegistryUrl
+                                                    outputTopic + "-value", outputSchema, schemaRegistryUrl
                                             )
                                     )
                                     .build()
@@ -368,72 +366,5 @@ public class DataStreamLive {
             LOGGER.severe("Error occurred during job execution: " + e.getMessage());
             throw e;
         }
-    }
-
-
-    private static HikariDataSource dataSource;
-
-    static {
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl("jdbc:mysql://localhost:3380/sr_serviceability_multichannel_qa_1");
-        config.setUsername("confluent");
-        config.setPassword("YvHqAAaUV5ZAMYD");
-        config.setMaximumPoolSize(10); // Adjust based on your expected load
-        dataSource = new HikariDataSource(config);
-
-        // Register a shutdown hook
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            System.out.println("Application shutting down. Cleaning up resources...");
-            if (dataSource != null) {
-                if (!dataSource.isClosed()) {
-                    dataSource.close();
-                    System.out.println("HikariCP connection pool closed.");
-                } else {
-                    System.out.println("HikariCP connection pool was already closed.");
-                }
-            } else {
-                System.out.println("DataSource is null; nothing to close.");
-            }
-
-            // Verify connection status after closure
-            try {
-                if (dataSource != null && !dataSource.isClosed()) {
-                    System.out.println("Connection pool is still open! Cleanup failed.");
-                } else {
-                    System.out.println("Connection pool successfully closed.");
-                }
-            } catch (Exception e) {
-                System.err.println("Error checking connection pool status: " + e.getMessage());
-            }
-        }));
-    }
-
-    private static Map<String, Object> queryMySQLWithPrefix(String tableName, String columnName, Object value, String prefix, List<String> selectedFields) {
-        String fieldsClause = selectedFields.stream()
-                .map(field -> "`" + field + "`") // Add backticks
-                .collect(Collectors.joining(", "));
-
-        String query = "SELECT " + fieldsClause + "FROM " + tableName + " WHERE " + columnName + " = ?";
-
-        Map<String, Object> result = new HashMap<>();
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement preparedStatement = connection.prepareStatement(query)) {
-
-            preparedStatement.setObject(1, value);
-            ResultSet resultSet = preparedStatement.executeQuery();
-
-            if (resultSet.next()) {
-                int columnCount = resultSet.getMetaData().getColumnCount();
-                for (int i = 1; i <= columnCount; i++) {
-                    String columnNameResult = resultSet.getMetaData().getColumnName(i);
-                    Object columnValue = resultSet.getObject(i);
-                    result.put(prefix + columnNameResult, columnValue);
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.severe("Error querying MySQL: " + e.getMessage());
-            result.put(prefix + "error", e.getMessage());
-        }
-        return result;
     }
 }

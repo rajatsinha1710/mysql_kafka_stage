@@ -47,8 +47,7 @@
       "name": "encrypt_invoice_name",
       "type": [
         {
-          "type": "string",
-          "connect.default": "null"
+          "type": "string"
         },
         "null"
       ],
@@ -88,26 +87,19 @@
       ],
       "default": null
     },
-//    {
-//      "name": "entry_tax",
-//      "type": [
-//        {
-//          "type": "bytes",
-//          "scale": 2,
-//          "precision": 10,
-//          "connect.version": 1,
-//          "connect.parameters": {
-//            "scale": "2",
-//            "connect.decimal.precision": "10"
-//          },
-//          "connect.default": "\u0000",
-//          "connect.name": "org.apache.kafka.connect.data.Decimal",
-//          "logicalType": "decimal"
-//        },
-//        "null"
-//      ],
-//      "default": "\u0000"
-//    },
+    {
+          "name": "entry_tax",
+      "type": [
+        "null",
+        {
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        }
+      ],
+      "default": null
+        },
     {
       "name": "awb_assign_date",
       "type": [
@@ -171,86 +163,58 @@
       ],
       "default": 0
     },
-//    {
-//      "name": "cost",
-//      "type": [
-//        {
-//          "type": "bytes",
-//          "scale": 2,
-//          "precision": 10,
-//          "connect.version": 1,
-//          "connect.parameters": {
-//            "scale": "2",
-//            "connect.decimal.precision": "10"
-//          },
-//          "connect.default": "\u0000",
-//          "connect.name": "org.apache.kafka.connect.data.Decimal",
-//          "logicalType": "decimal"
-//        },
-//        "null"
-//      ],
-//      "default": "\u0000"
-//    },
-//    {
-//      "name": "tax",
-//      "type": [
-//        {
-//          "type": "bytes",
-//          "scale": 2,
-//          "precision": 10,
-//          "connect.version": 1,
-//          "connect.parameters": {
-//            "scale": "2",
-//            "connect.decimal.precision": "10"
-//          },
-//          "connect.default": "\u0000",
-//          "connect.name": "org.apache.kafka.connect.data.Decimal",
-//          "logicalType": "decimal"
-//        },
-//        "null"
-//      ],
-//      "default": "\u0000"
-//    },
-//    {
-//      "name": "cod_charges",
-//      "type": [
-//        {
-//          "type": "bytes",
-//          "scale": 2,
-//          "precision": 10,
-//          "connect.version": 1,
-//          "connect.parameters": {
-//            "scale": "2",
-//            "connect.decimal.precision": "10"
-//          },
-//          "connect.default": "\u0000",
-//          "connect.name": "org.apache.kafka.connect.data.Decimal",
-//          "logicalType": "decimal"
-//        },
-//        "null"
-//      ],
-//      "default": "\u0000"
-//    },
-//    {
-//      "name": "total",
-//      "type": [
-//        {
-//          "type": "bytes",
-//          "scale": 2,
-//          "precision": 10,
-//          "connect.version": 1,
-//          "connect.parameters": {
-//            "scale": "2",
-//            "connect.decimal.precision": "10"
-//          },
-//          "connect.default": "\u0000",
-//          "connect.name": "org.apache.kafka.connect.data.Decimal",
-//          "logicalType": "decimal"
-//        },
-//        "null"
-//      ],
-//      "default": "\u0000"
-//    },
+    {
+      "name": "cost",
+      "type": [
+        "null",
+        {
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        }
+      ],
+      "default": null
+        },
+        {
+          "name": "tax",
+          "type": [
+            "null",
+            {
+              "type": "bytes",
+              "logicalType": "decimal",
+              "precision": 10,
+              "scale": 2
+            }
+          ],
+          "default": null
+        },
+        {
+          "name": "cod_charges",
+          "type": [
+            "null",
+            {
+              "type": "bytes",
+              "logicalType": "decimal",
+              "precision": 10,
+              "scale": 2
+            }
+          ],
+          "default": null
+        },
+        {
+          "name": "total",
+          "type": [
+            "null",
+            {
+              "type": "bytes",
+              "logicalType": "decimal",
+              "precision": 10,
+              "scale": 2
+            }
+          ],
+          "default": null
+        },
     {
       "name": "seller_address",
       "type": [
@@ -482,6 +446,7 @@
     {
       "name": "order_discount",
       "type": [
+        "null",
         {
           "type": "bytes",
           "logicalType": "decimal",
@@ -489,11 +454,12 @@
           "scale": 2
         }
       ],
-      "default": "\u0000"
+      "default": null
     },
     {
       "name": "order_net_total",
       "type": [
+        "null",
         {
           "type": "bytes",
           "logicalType": "decimal",
@@ -501,28 +467,33 @@
           "scale": 2
         }
       ],
-      "default": "\u0000"
+      "default": null
     },
     {
       "name": "order_total",
-      "type":
+      "type": [
+        "null",
         {
           "type": "bytes",
           "logicalType": "decimal",
           "precision": 10,
           "scale": 2
-        },
-      "default": "\u0000"
+        }
+      ],
+      "default": null
     },
     {
       "name": "order_tax",
-      "type": {
-        "type": "bytes",
-        "logicalType": "decimal",
-        "precision": 10,
-        "scale": 2
-      },
-      "default": "\u0000"
+      "type": [
+        "null",
+        {
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        }
+      ],
+      "default": null
     },
     {
       "name": "order_status",

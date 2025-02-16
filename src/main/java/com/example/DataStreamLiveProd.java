@@ -1,14 +1,18 @@
 package com.example;
 
-import com.google.gson.Gson;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
+import java.time.Duration;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.util.Utf8;
 import org.apache.flink.api.common.eventtime.SerializableTimestampAssigner;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.api.common.functions.RichFlatMapFunction;
+import org.apache.flink.api.common.state.ListState;
+import org.apache.flink.api.common.state.ListStateDescriptor;
+import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.connector.base.DeliveryGuarantee;
@@ -29,16 +33,21 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
+import org.apache.flink.util.Collector;
 
-public class DataStreamLive {
+import static org.apache.flink.api.common.eventtime.WatermarkStrategy.forBoundedOutOfOrderness;
 
-    private static final Logger LOGGER = Logger.getLogger(DataStreamLive.class.getName());
+
+public class DataStreamLiveProd {
+
+    private static final Logger LOGGER = Logger.getLogger(DataStreamLiveProd.class.getName());
 
     // Shipment topic fields (Kafka)
     private static final List<String> SHIPMENT_TOPIC_FIELDS = Arrays.asList(
@@ -105,7 +114,7 @@ public class DataStreamLive {
             "awb_code",
             "cod",
             "order_id",
-//            "shipment_id",
+            "shipment_id",
             "awb_code_status",
             "applied_weight",
             "charged_weight",
@@ -128,6 +137,32 @@ public class DataStreamLive {
             "status"
     );
 
+    // AWB Rates table fields (MySQL)
+    private static final List<String> AWB_RATES_TABLE_FIELDS = Arrays.asList(
+        "awb_id",
+        "uid",
+        "is_domestic",
+        "shipping_rate_per_half_kg",
+        "shipping_rate_per_another_half_kg",
+        "rto_rate_per_half_kg",
+        "cod_charges",
+        "declared_value",
+        "entry_tax",
+        "applicable_reverse_entry_tax",
+        "cod_multiplier",
+        "plan_id",
+        "pickup_postcode",
+        "delivery_postcode",
+        "zone",
+        "plan_id"
+    );
+
+    private static final int BATCH_SIZE_LIMIT = 10;
+    private static final long TIMEOUT_LIMIT_MS = 2000;
+
+    private static Schema outputSchema;
+
+
     public static void main(String[] args) throws Exception {
         try {
             // Set up the execution environment
@@ -145,31 +180,24 @@ public class DataStreamLive {
             // Load properties
             LOGGER.info("Loading properties...");
             Properties properties = new Properties();
-            properties.load(Files.newInputStream(Paths.get("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_stage/src/main/resources/consumer.properties")));
+            properties.load(Files.newInputStream(Paths.get("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/consumer.properties")));
             LOGGER.info("Properties loaded successfully.");
 
-            properties.put("sasl.mechanism", "SCRAM-SHA-512");
-            properties.put("security.protocol", "SASL_PLAINTEXT");
-            properties.put("sasl.jaas.config",
-                    "org.apache.kafka.common.security.scram.ScramLoginModule required " +
-                            "username=\"rajatuser\" " +
-                            "password=\"S4M1DFMjKVjHDc1KeK7SQDWESwfeDl6v\";");
 
             String bootstrapServers = properties.getProperty("bootstrap.servers");
             String schemaRegistryUrl = properties.getProperty("schema.registry.url");
-            String inputTopic = "shipments";
-            String outputTopic = "merged_stream_Test";
+            String inputTopic = "source_multichannel_avro.multichannel.shipments";
+            String outputTopic = "merged_stream_pinot";
             String groupId = properties.getProperty("group.id");
 
 
-            String saslMechanism = properties.getProperty("sasl.mechanism");
-            String securityProtocol = properties.getProperty("security.protocol");
-
-            LOGGER.info("SASL Mechanism: " + saslMechanism);
-            LOGGER.info("Security Protocol: " + securityProtocol);
+//            String saslMechanism = properties.getProperty("sasl.mechanism");
+//            String securityProtocol = properties.getProperty("security.protocol");
+//
+//            LOGGER.info("SASL Mechanism: " + saslMechanism);
+//            LOGGER.info("Security Protocol: " + securityProtocol);
 
             // Do not log the password, just the other properties
-            LOGGER.info("SASL properties loaded (password excluded for security): Mechanism=" + saslMechanism + ", Protocol=" + securityProtocol);
             LOGGER.info("Bootstrap Servers: " + bootstrapServers);
             LOGGER.info("Schema Registry URL: " + schemaRegistryUrl);
             LOGGER.info("Kafka Input Topic Name: " + inputTopic);
@@ -200,7 +228,6 @@ public class DataStreamLive {
                     .setTopics(inputTopic)
                     .setGroupId(groupId)
                     .setStartingOffsets(OffsetsInitializer.latest())
-                    .setProperties(properties)
                     .setValueOnlyDeserializer(
                             ConfluentRegistryAvroDeserializationSchema.forGeneric(inputSchema, schemaRegistryUrl))
                     .build();
@@ -208,7 +235,7 @@ public class DataStreamLive {
 
             LOGGER.info("Adding Watermark");
             WatermarkStrategy<GenericRecord> watermarkStrategy = WatermarkStrategy
-                    .<GenericRecord>forMonotonousTimestamps()
+                    .<GenericRecord>forBoundedOutOfOrderness(Duration.ofSeconds(5))
                     .withTimestampAssigner((SerializableTimestampAssigner<GenericRecord>) (element, recordTimestamp) -> {
                         // Use the current system time as the event timestamp
                         return System.currentTimeMillis();
@@ -223,119 +250,11 @@ public class DataStreamLive {
             stream.print();
 
 
-            // Load the output Avro schema from the external file
-            LOGGER.info("Loading output Avro schema from external file...");
-            File outputSchemaFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_stage/src/main/resources/outputSchema.avsc");
-            String outputSchemaString = new String(Files.readAllBytes(outputSchemaFile.toPath()), StandardCharsets.UTF_8);
-            Schema outputSchema = new Schema.Parser().parse(outputSchemaString);
 
 
-            if (outputSchema == null) {
-                throw new RuntimeException("Avro schema is null. Check if the schema is loaded properly.");
-            }
-            LOGGER.info("Output Avro schema loaded successfully.");
-            // Process the Kafka stream
-            DataStream<GenericRecord> enrichedStream = stream.map(record -> {
-                // Initialize the enriched record with the output schema
-                GenericRecord enrichedRecord = new GenericData.Record(outputSchema);
-
-                // Define the finalJson map to store enriched data
-                Map<String, Object> finalJson = new HashMap<>();
-
-                // Extract and map Kafka fields, removing the "after_" prefix
-                record.getSchema().getFields().stream()
-                        .filter(field -> field.name().startsWith("after_") && SHIPMENT_TOPIC_FIELDS.contains(field.name().substring("after_".length()))) // Filter fields with "after_" prefix
-                        .forEach(field -> {
-                            // Remove "after_" prefix from field name
-                            String fieldNameWithoutPrefix = field.name().substring("after_".length());
-                            Object fieldValue = record.get(field.name());
-                            if(fieldNameWithoutPrefix.equals("cost")) {
-                                int x = 0;
-                            }
-                            // Handle field value types (ByteBuffer, Utf8, etc.)
-                            /**     if (fieldValue instanceof ByteBuffer) {
-                             // Convert ByteBuffer to String
-                             fieldValue = new String(((ByteBuffer) fieldValue).array(), StandardCharsets.UTF_8).trim();
-                             }**/
-                            else if (fieldValue instanceof Utf8) {
-                                // Convert Utf8 to String
-                                fieldValue = fieldValue.toString();
-                            }
-                            else if (fieldValue instanceof BigDecimal) {
-                                fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) fieldValue, outputSchema, fieldNameWithoutPrefix);
-                            }
-
-                            // Add the field to the finalJson with the clean field name
-                            finalJson.put(fieldNameWithoutPrefix, fieldValue);
-//                            System.out.println("Shipment Details: " + finalJson);
-
-                        });
-
-                // Extract specific fields for queries
-                Long orderId = record.get("after_order_id") != null ? (Long) record.get("after_order_id") : null;
-                String awbCode = record.get("after_awb") != null ? record.get("after_awb").toString() : null;
-
-                // Query MySQL for AWB details and apply transformations
-                Map<String, Object> awbDetails = MysqlQueryUtil.queryWithPrefix("awbs", "awb_code", awbCode, "awb_", AWBS_TABLE_FIELDS);
-                awbDetails.replaceAll((key, value) -> {
-                    if (value instanceof Boolean) {
-                        return (boolean) value ? 1 : 0; // Convert Boolean to Integer
-                    } else if (value instanceof BigDecimal) {
-                        return AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) value, outputSchema, key); // Serialize BigDecimal to Avro format
-                    }
-                    return value;
-                });
-
-                // Query MySQL for Order details and apply transformations
-                Map<String, Object> orderDetails = MysqlQueryUtil.queryWithPrefix("orders", "id", orderId, "order_", ORDERS_TABLE_FIELDS);
-                orderDetails.replaceAll((key, value) -> {
-                    if (value instanceof Boolean) {
-                        return (boolean) value ? 1 : 0;
-                    } else if (value instanceof BigDecimal) {
-                        return AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) value, outputSchema, key);
-                    }
-                    return value;
-                });
-
-                // Add AWB and Order details to finalJson
-                finalJson.putAll(awbDetails);
-                finalJson.putAll(orderDetails);
-
-
-                System.out.println("AWB Details: " + awbDetails);
-                System.out.println("Order Details: " + orderDetails);
-
-                // Get the current timestamp in milliseconds
-                long currentTimestamp = System.currentTimeMillis();
-                String currentTimestampStr = Instant.ofEpochMilli(currentTimestamp)
-                        .atZone(ZoneId.systemDefault())
-                        .toString(); // Convert to ISO-8601 format
-
-                // Add the timestamp fields
-                finalJson.put("created_at", finalJson.getOrDefault("created_at", currentTimestampStr)); // Preserve existing created_at or use current time
-                finalJson.put("updated_at", currentTimestampStr); // Always update updated_at to the current time
-                finalJson.put("ts_ms", currentTimestamp); // Store timestamp as long
-
-                // Convert the enriched JSON map into a string
-                String finalJsonStr = new Gson().toJson(finalJson);
-
-                System.out.println("Final JSON: " + new Gson().toJson(finalJson));
-
-//                // Deserialize the JSON back into a GenericRecord
-//                DatumReader<GenericRecord> datumReader = new GenericDatumReader<>(outputSchema);
-//                Decoder decoder = DecoderFactory.get().jsonDecoder(outputSchema, finalJsonStr);
-//                GenericRecord genericRecord = datumReader.read(null, decoder);
-//
-//                return genericRecord;
-
-                // Populate enrichedRecord with values from finalJson
-                finalJson.forEach((key, value) -> {
-                    enrichedRecord.put(key, value);
-                });
-
-// Return the populated enrichedRecord
-                return enrichedRecord;
-            }).returns(new GenericRecordAvroTypeInfo(outputSchema));
+            DataStream<GenericRecord> enrichedStream = stream.keyBy(value -> value.get("after_id"))
+                .flatMap(new BatchProcessor())
+                .returns(new GenericRecordAvroTypeInfo(outputSchema));
 
             KafkaSink<GenericRecord> kafkaSink = KafkaSink.<GenericRecord>builder()
                     .setBootstrapServers(bootstrapServers)
@@ -350,7 +269,6 @@ public class DataStreamLive {
                                     .build()
                     )
                     .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
-                    .setKafkaProducerConfig(properties)
                     .build();
 
             // Sink the Avro stream to Kafka
@@ -366,4 +284,138 @@ public class DataStreamLive {
             throw e;
         }
     }
+    public static Object processMySQLData(Object value, String key, Schema outputSchema) {
+        if (value == null) {
+            return null; // Handle null values
+        }
+
+        if (value instanceof Boolean) {
+            // Convert Boolean to Integer (1 for true, 0 for false)
+            return (boolean) value ? 1 : 0;
+        } else if (value instanceof BigDecimal) {
+            // Serialize BigDecimal to Avro format (or any other required format)
+            return AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) value, outputSchema, key);
+        } else if (value instanceof Integer || value instanceof Long) {
+            // Return Long or Integer as they are
+            return value;
+        } else if (value instanceof String) {
+            // Return String as is
+            return value;
+        } else {
+            // For unknown types, just return the value as it is
+            return value;
+        }
+    }
+
+    static {
+        try {
+            LOGGER.info("Loading output Avro schema from external file...");
+            File outputSchemaFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/outputSchema.avsc");
+            String outputSchemaString = new String(Files.readAllBytes(outputSchemaFile.toPath()), StandardCharsets.UTF_8);
+            outputSchema = new Schema.Parser().parse(outputSchemaString);
+
+            if (outputSchema == null) {
+                throw new RuntimeException("Avro schema is null. Check if the schema is loaded properly.");
+            }
+            LOGGER.info("Output Avro schema loaded successfully.");
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to load Avro schema", e);
+        }
+    }
+
+    public static class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord> {
+        private transient ListState<GenericRecord> batchState;
+        private final List<GenericRecord> batchBuffer = new ArrayList<>();
+        private final List<Object> awbCodes = new ArrayList<>();
+        private final List<Object> shipmentIds = new ArrayList<>();
+        private final List<Object> orderIds = new ArrayList<>();
+        private final List<Object> awbIds = new ArrayList<>();
+        private long batchStartTime;
+
+        @Override
+        public void open(Configuration parameters) throws Exception {
+            ListStateDescriptor<GenericRecord> descriptor = new ListStateDescriptor<>("batchState", TypeInformation.of(GenericRecord.class));
+            batchState = getRuntimeContext().getListState(descriptor);
+            batchStartTime = System.currentTimeMillis();
+        }
+
+        @Override
+        public void flatMap(GenericRecord record, Collector<GenericRecord> out) throws Exception {
+            batchBuffer.add(record);
+            long currentTime = System.currentTimeMillis();
+
+            if (batchBuffer.size() >= BATCH_SIZE_LIMIT || (currentTime - batchStartTime) >= TIMEOUT_LIMIT_MS) {
+                List<GenericRecord> enrichedBatch = enrichBatch(batchBuffer);
+                if (!enrichedBatch.isEmpty()) {
+                    for (GenericRecord enrichedRecord : enrichedBatch) {
+                        out.collect(enrichedRecord);
+                    }
+                }
+                batchBuffer.clear();
+                batchStartTime = currentTime;
+            }
+        }
+
+        private List<GenericRecord> enrichBatch(List<GenericRecord> batch) {
+            List<GenericRecord> enrichedBatch = new ArrayList<>();
+            for (GenericRecord record : batch) {
+                Map<String, Object> finalJson = new HashMap<>();
+                record.getSchema().getFields().stream()
+                    .filter(field -> field.name().startsWith("after_") && SHIPMENT_TOPIC_FIELDS.contains(field.name().substring("after_".length())))
+                    .forEach(field -> {
+                        String fieldNameWithoutPrefix = field.name().substring("after_".length());
+                        Object fieldValue = record.get(field.name());
+
+                        // Process field value types (e.g., Utf8, BigDecimal)
+                        if (fieldValue instanceof Utf8) {
+                            fieldValue = fieldValue.toString();
+                        } else if (fieldValue instanceof BigDecimal) {
+                            fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) fieldValue, outputSchema, fieldNameWithoutPrefix);
+                        }
+
+                        finalJson.put(fieldNameWithoutPrefix, fieldValue);
+                    });
+
+                Long orderId = (Long) record.get("after_order_id");
+                String awbCode = record.get("after_awb") != null ? record.get("after_awb").toString() : null;
+                Long shipmentId = (Long) record.get("after_id");
+
+                awbCodes.add(awbCode);
+                orderIds.add(orderId);
+                shipmentIds.add(shipmentId);
+
+
+
+                Map<String, Object> awbDetails = MysqlQueryUtil.queryWithPrefix("awbs", List.of("awb_code", "shipment_id"), List.of(awbCodes, shipmentIds), "awb_", AWBS_TABLE_FIELDS);
+                Map<String, Object> orderDetails = MysqlQueryUtil.queryWithPrefix("orders", List.of("id"), List.of(orderIds), "order_", ORDERS_TABLE_FIELDS);
+
+
+                Long awbId = (Long) awbDetails.get("awb_id");
+                awbIds.add(awbId);
+
+                Map<String, Object> awbRatesDetails = MysqlQueryUtil.queryWithPrefix("awb_rates", List.of("awb_id", "awb_code"), List.of(awbIds, awbCodes), "awbRates_", AWB_RATES_TABLE_FIELDS);
+
+                awbDetails.replaceAll((key, value) -> processMySQLData(value, key, outputSchema));
+                orderDetails.replaceAll((key, value) -> processMySQLData(value, key, outputSchema));
+                awbRatesDetails.replaceAll((key, value) -> processMySQLData(value, key, outputSchema));
+
+                // Add AWB and Order details to finalJson
+                finalJson.putAll(awbDetails);
+                finalJson.putAll(orderDetails);
+                finalJson.putAll(awbRatesDetails);
+
+                long currentTimestamp = System.currentTimeMillis();
+                String currentTimestampStr = Instant.ofEpochMilli(currentTimestamp).atZone(ZoneId.systemDefault()).toString();
+                finalJson.put("created_at", finalJson.getOrDefault("created_at", currentTimestampStr));
+                finalJson.put("updated_at", currentTimestampStr);
+                finalJson.put("ts_ms", currentTimestamp);
+
+                GenericRecord enrichedRecord = new GenericData.Record(outputSchema);
+                finalJson.forEach(enrichedRecord::put);
+                enrichedBatch.add(enrichedRecord);
+            }
+            return enrichedBatch;
+        }
+    }
+
 }

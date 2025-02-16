@@ -88,7 +88,7 @@
       "default": null
     },
     {
-          "name": "entry_tax",
+      "name": "entry_tax",
       "type": [
         "null",
         {
@@ -99,7 +99,7 @@
         }
       ],
       "default": null
-        },
+    },
     {
       "name": "awb_assign_date",
       "type": [
@@ -175,46 +175,46 @@
         }
       ],
       "default": null
-        },
+    },
+    {
+      "name": "tax",
+      "type": [
+        "null",
         {
-          "name": "tax",
-          "type": [
-            "null",
-            {
-              "type": "bytes",
-              "logicalType": "decimal",
-              "precision": 10,
-              "scale": 2
-            }
-          ],
-          "default": null
-        },
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        }
+      ],
+      "default": null
+    },
+    {
+      "name": "cod_charges",
+      "type": [
+        "null",
         {
-          "name": "cod_charges",
-          "type": [
-            "null",
-            {
-              "type": "bytes",
-              "logicalType": "decimal",
-              "precision": 10,
-              "scale": 2
-            }
-          ],
-          "default": null
-        },
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        }
+      ],
+      "default": null
+    },
+    {
+      "name": "total",
+      "type": [
+        "null",
         {
-          "name": "total",
-          "type": [
-            "null",
-            {
-              "type": "bytes",
-              "logicalType": "decimal",
-              "precision": 10,
-              "scale": 2
-            }
-          ],
-          "default": null
-        },
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        }
+      ],
+      "default": null
+    },
     {
       "name": "seller_address",
       "type": [
@@ -353,23 +353,20 @@
     {
       "name": "order_shipping_method",
       "type": [
-        {
-          "type": "string",
-          "connect.default": "SR"
-        }
+        "null",
+        "string"
       ],
-      "default": "SR"
+      "default": null
     },
     {
       "name": "order_sla",
       "type": [
+        "null",
         {
-          "type": "int",
-          "connect.default": 48,
-          "connect.type": "int16"
+          "type": "int"
         }
       ],
-      "default": 48
+      "default": null
     },
     {
       "name": "order_channel_order_id",
@@ -390,32 +387,32 @@
     {
       "name": "order_payment_method",
       "type": [
+        "null",
         {
-          "type": "string",
-          "connect.default": "null"
+          "type": "string"
         }
       ],
-      "default": "null"
+      "default": null
     },
     {
       "name": "order_payment_status",
       "type": [
+        "null",
         {
-          "type": "string",
-          "connect.default": "null"
+          "type": "string"
         }
       ],
-      "default": "null"
+      "default": null
     },
     {
       "name": "order_currency",
       "type": [
+        "null",
         {
-        "type": "string",
-        "connect.default": "INR"
+          "type": "string"
         }
       ],
-      "default": "INR"
+      "default": null
     },
     {
       "name": "order_exchange_rate_usd",
@@ -498,13 +495,12 @@
     {
       "name": "order_status",
       "type": [
+        "null",
         {
-          "type": "int",
-          "connect.default": 1,
-          "connect.type": "int16"
+          "type": "int"
         }
       ],
-      "default": 1
+      "default": null
     },
     {
       "name": "order_status_code",
@@ -814,13 +810,131 @@
       "default": null
     },
     {
+      "name": "awbRates_awb_id",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_uid",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_is_domestic",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_shipping_rate_per_half_kg",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_shipping_rate_per_another_half_kg",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_rto_rate_per_half_kg",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_cod_charges",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_declared_value",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_entry_tax",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_applicable_reverse_entry_tax",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_cod_multiplier",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_pickup_postcode",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_delivery_postcode",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_zone",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "awbRates_plan_id",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
       "name": "created_at",
       "type": [
         "null",
         {
-          "type": "string",
-          "connect.version": 1,
-          "connect.name": "io.debezium.time.ZonedTimestamp"
+          "type": "string"
         }
       ],
       "default": null
@@ -830,9 +944,7 @@
       "type": [
         "null",
         {
-          "type": "string",
-          "connect.version": 1,
-          "connect.name": "io.debezium.time.ZonedTimestamp"
+          "type": "string"
         }
       ],
       "default": null

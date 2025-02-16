@@ -15,26 +15,62 @@ public class MysqlQueryUtil{
     private static final Logger LOGGER = Logger.getLogger(MysqlQueryUtil.class.getName());
     private static final DataSource dataSource = HikariCPManager.getDataSource();
 
-    public static Map<String, Object> queryWithPrefix(String tableName, String columnName, Object value, String prefix, List<String> selectedFields) {
-        String fieldsClause = selectedFields.stream()
-                .map(field -> "`" + field + "`") // Add backticks for safety
-                .collect(Collectors.joining(", "));
-
-        String query = "SELECT " + fieldsClause + " FROM `" + tableName + "` WHERE `" + columnName + "` = ?";
-
+    public static Map<String, Object> queryWithPrefix(String tableName, List<String> columns, List<List<Object>> valuesList, String prefix, List<String> selectedFields) {
         Map<String, Object> result = new HashMap<>();
+
+        if (valuesList.isEmpty() || valuesList.stream().allMatch(List::isEmpty)) {
+            LOGGER.warning("No values provided for query. Returning empty result.");
+            return result;
+        }
+
+        if (!isValidTableName(tableName)) {
+            LOGGER.severe("Invalid table name: " + tableName);
+            return result;
+        }
+
+        String fieldsClause = selectedFields.stream()
+            .map(field -> "`" + field + "`") // Add backticks for column safety
+            .collect(Collectors.joining(", "));
+
+        StringBuilder whereClause = new StringBuilder();
+        for (int i = 0; i < columns.size(); i++) {
+            String column = columns.get(i);
+            List<Object> values = valuesList.get(i);
+            if (!values.isEmpty()) {
+                String placeholders = values.stream().map(v -> "?").collect(Collectors.joining(", "));
+                if (!placeholders.isEmpty()) {  // Ensure valid SQL
+                    if (whereClause.length() > 0) {
+                        whereClause.append(" AND ");
+                    }
+                    whereClause.append("`").append(column).append("` IN (").append(placeholders).append(")");
+                }
+            }
+        }
+
+        if (whereClause.length() == 0) {
+            LOGGER.warning("No valid conditions in WHERE clause. Returning empty result.");
+            return result;
+        }
+
+        String query = "SELECT " + fieldsClause + " FROM `" + tableName + "` WHERE " + whereClause;
+
         try (Connection connection = dataSource.getConnection();
-             PreparedStatement preparedStatement = connection.prepareStatement(query)) {
+            PreparedStatement preparedStatement = connection.prepareStatement(query)) {
 
-            preparedStatement.setObject(1, value);
+            int index = 1;
+            for (int i = 0; i < columns.size(); i++) {
+                List<Object> values = valuesList.get(i);
+                if (!values.isEmpty()) {
+                    for (Object value : values) {
+                        preparedStatement.setObject(index++, value);
+                    }
+                }
+            }
+
             ResultSet resultSet = preparedStatement.executeQuery();
-
-            if (resultSet.next()) {
-                int columnCount = resultSet.getMetaData().getColumnCount();
-                for (int i = 1; i <= columnCount; i++) {
-                    String columnNameResult = resultSet.getMetaData().getColumnName(i);
-                    Object columnValue = resultSet.getObject(i);
-                    result.put(prefix + columnNameResult, columnValue);
+            while (resultSet.next()) {
+                for (String field : selectedFields) {
+                    result.put(prefix + field, resultSet.getObject(field));
                 }
             }
         } catch (Exception e) {
@@ -42,5 +78,10 @@ public class MysqlQueryUtil{
             result.put(prefix + "error", e.getMessage());
         }
         return result;
+    }
+
+    private static boolean isValidTableName(String tableName) {
+        List<String> allowedTables = List.of("orders", "awbs", "awb_rates"); // Add valid table names
+        return allowedTables.contains(tableName);
     }
 }

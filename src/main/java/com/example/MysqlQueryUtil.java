@@ -18,6 +18,8 @@ public class MysqlQueryUtil{
     public static Map<String, Object> queryWithPrefix(String tableName, List<String> columns, List<List<Object>> valuesList, String prefix, List<String> selectedFields) {
         Map<String, Object> result = new HashMap<>();
 
+        LOGGER.info("Starting queryWithPrefix for table: " + tableName + " with selected fields: " + selectedFields);
+
         if (valuesList.isEmpty() || valuesList.stream().allMatch(List::isEmpty)) {
             LOGGER.warning("No values provided for query. Returning empty result.");
             return result;
@@ -53,6 +55,7 @@ public class MysqlQueryUtil{
         }
 
         String query = "SELECT " + fieldsClause + " FROM `" + tableName + "` WHERE " + whereClause;
+        LOGGER.info("Constructed Query: " + query);
 
         try (Connection connection = dataSource.getConnection();
             PreparedStatement preparedStatement = connection.prepareStatement(query)) {
@@ -66,13 +69,18 @@ public class MysqlQueryUtil{
                     }
                 }
             }
+            LOGGER.info("Prepared statement parameters set. Total parameters: " + (index - 1));
+            LOGGER.info("Executing query now...");
 
             ResultSet resultSet = preparedStatement.executeQuery();
+            int rowCount = 0;
             while (resultSet.next()) {
+                rowCount++;
                 for (String field : selectedFields) {
                     result.put(prefix + field, resultSet.getObject(field));
                 }
             }
+            LOGGER.info("Query executed successfully. Number of rows retrieved: " + rowCount);
         } catch (Exception e) {
             LOGGER.severe("Error querying MySQL: " + e.getMessage());
             result.put(prefix + "error", e.getMessage());

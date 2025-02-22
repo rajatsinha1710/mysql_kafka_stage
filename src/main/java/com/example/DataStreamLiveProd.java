@@ -70,12 +70,6 @@ public class DataStreamLiveProd {
             String groupId = properties.getProperty("group.id");
 
 
-//            String saslMechanism = properties.getProperty("sasl.mechanism");
-//            String securityProtocol = properties.getProperty("security.protocol");
-//
-//            LOGGER.info("SASL Mechanism: " + saslMechanism);
-//            LOGGER.info("Security Protocol: " + securityProtocol);
-
             // Do not log the password, just the other properties
             LOGGER.info("Bootstrap Servers: " + bootstrapServers);
             LOGGER.info("Schema Registry URL: " + schemaRegistryUrl);

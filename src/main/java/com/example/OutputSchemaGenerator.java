@@ -101,7 +101,6 @@ public class OutputSchemaGenerator {
     }
     return inputSchema;
   }
-
   /**
    * Fetches the column metadata for a given MySQL table and converts them to Avro fields.
    * Only columns in the allowed list (from FieldConstants) are included.
@@ -232,7 +231,6 @@ public class OutputSchemaGenerator {
     }
     return fields;
   }
-
   /**
    * Converts a SQL type (from java.sql.Types) to an Avro schema.
    * For DECIMAL/NUMERIC types, uses the provided precision and scale.
@@ -283,7 +281,6 @@ public class OutputSchemaGenerator {
         return Schema.create(Schema.Type.STRING);
     }
   }
-
   /**
    * Converts a snake_case string to lowerCamelCase.
    * For example: "awb_rates" -> "awbRates"

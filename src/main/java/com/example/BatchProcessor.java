@@ -1,8 +1,16 @@
 package com.example;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.logging.Level;
+import java.util.stream.Collectors;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
@@ -27,30 +35,48 @@ import java.util.logging.Logger;
 public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord>{
   private static final Logger LOGGER = Logger.getLogger(DataStreamLiveProd.class.getName());
 
-  private static final int BATCH_SIZE_LIMIT = 10;
-  private static final long TIMEOUT_LIMIT_MS = 2000;
+  private static final int BATCH_SIZE_LIMIT = 100;
+  private static final long TIMEOUT_LIMIT_MS = 3000;
 
-  private static Schema outputSchema;
+  private long batchStartTime;
 
-  static {
-    try {
-      LOGGER.info("Loading output Avro schema from external file...");
-      File outputSchemaFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_stage/src/main/resources/outputSchema1.avsc");
-      String outputSchemaString = new String(Files.readAllBytes(outputSchemaFile.toPath()), StandardCharsets.UTF_8);
-      outputSchema = new Schema.Parser().parse(outputSchemaString);
-      LOGGER.info("Output Avro schema loaded successfully.");
-    } catch (Exception e) {
-      throw new RuntimeException("Failed to load Avro schema", e);
-    }
-  }
-
-  private transient ListState<GenericRecord> batchState;
   private final List<GenericRecord> batchBuffer = new ArrayList<>();
   private final List<Object> awbCodes = new ArrayList<>();
   private final List<Object> shipmentIds = new ArrayList<>();
   private final List<Object> orderIds = new ArrayList<>();
   private final List<Object> awbIds = new ArrayList<>();
-  private long batchStartTime;
+
+  private static Schema outputSchema;
+
+  static {
+    try {
+      // File outputSchemaFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/outputSchema1.avsc");
+      String outputSchemaString = readFileFromResources("outputSchema1.avsc");
+      // String outputSchemaString = new String(Files.readAllBytes(outputSchemaFile.toPath()), StandardCharsets.UTF_8);
+      outputSchema = new Schema.Parser().parse(outputSchemaString);
+      LOGGER.info("Output Schema Leaded Successfully");
+    } catch (Exception e) {
+      LOGGER.log(Level.SEVERE, "Failed to load output Avro schema", e);
+      throw new RuntimeException("Failed to load Avro schema", e);
+    }
+  }
+
+  private static String readFileFromResources(String fileName) {
+    // Get file as InputStream
+    InputStream inputStream = DataStreamLiveProd.class.getClassLoader().getResourceAsStream(fileName);
+    // Throw an exception if file is not found
+    if (inputStream == null) {
+      throw new IllegalArgumentException("File not found: " + fileName);
+    }
+    // Read the file content
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+      return reader.lines().collect(Collectors.joining("\n"));
+    } catch (IOException e) {
+      throw new RuntimeException("Error reading file: " + fileName, e);
+    }
+  }
+
+  private transient ListState<GenericRecord> batchState;
 
   @Override
   public void open(Configuration parameters) throws Exception {
@@ -61,9 +87,15 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
   }
 
   public void flatMap(GenericRecord record, Collector<GenericRecord> out) throws Exception {
-    LOGGER.info("Received record: " + record);
+
+    if (LOGGER.isLoggable(Level.FINE)) {
+      LOGGER.fine("Received record: " + record);
+    }
     batchBuffer.add(record);
-    LOGGER.info("Current batch size: " + batchBuffer.size());
+
+    if (LOGGER.isLoggable(Level.FINE)) {
+      LOGGER.fine("Current batch size: " + batchBuffer.size());
+    }
     long currentTime = System.currentTimeMillis();
 
     if (batchBuffer.size() >= BATCH_SIZE_LIMIT || (currentTime - batchStartTime) >= TIMEOUT_LIMIT_MS) {
@@ -72,57 +104,76 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       LOGGER.info("Enriched batch size: " + enrichedBatch.size());
       if (!enrichedBatch.isEmpty()) {
         for (GenericRecord enrichedRecord : enrichedBatch) {
+          if (LOGGER.isLoggable(Level.FINER)) {
+            LOGGER.finer("Emitting enriched record with id: " + enrichedRecord.get("id"));
+          }
           out.collect(enrichedRecord);
         }
       }
-      batchBuffer.clear();
-      awbCodes.clear();
-      shipmentIds.clear();
-      awbIds.clear();
-      orderIds.clear();
-      batchStartTime = currentTime;
-      LOGGER.info("Batch processed and cleared. Ready for next batch.");
+      clearBatch(currentTime);
     }
+  }
+
+  private void clearBatch(long currentTime) {
+    batchBuffer.clear();
+    awbCodes.clear();
+    shipmentIds.clear();
+    orderIds.clear();
+    awbIds.clear();
+    batchStartTime = currentTime;
+    LOGGER.info("Batch processed and cleared. Ready for next batch.");
   }
 
   private List<GenericRecord> enrichBatch(List<GenericRecord> batch) {
     List<GenericRecord> enrichedBatch = new ArrayList<>();
     for (GenericRecord record : batch) {
-      LOGGER.info("Processing record for enrichment: " + record);
+      if (LOGGER.isLoggable(Level.FINE)) {
+        LOGGER.fine("Processing record for enrichment: " + record);
+      }
       Map<String, Object> finalJson = new HashMap<>();
-      record.getSchema().getFields().stream()
-          .filter(field -> field.name().startsWith("after_") && FieldConstants.SHIPMENT_TOPIC_FIELDS.contains(field.name().substring("after_".length())))
+      GenericRecord afterRecord = (GenericRecord) record.get("after");
+      afterRecord.getSchema().getFields().stream()
+          .filter(field -> FieldConstants.SHIPMENT_TOPIC_FIELDS.contains(field.name()))
           .forEach(field -> {
-            String fieldNameWithoutPrefix = field.name().substring("after_".length());
-            Object fieldValue = record.get(field.name());
+            String fieldName = field.name();
+            Object fieldValue = afterRecord.get(field.name());
 
             // Process field value types (e.g., Utf8, BigDecimal)
             if (fieldValue instanceof Utf8) {
               fieldValue = fieldValue.toString();
             } else if (fieldValue instanceof BigDecimal) {
-              fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) fieldValue, outputSchema, fieldNameWithoutPrefix);
+              fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) fieldValue, outputSchema, fieldName);
             }
 
-            finalJson.put(fieldNameWithoutPrefix, fieldValue);
+            finalJson.put(fieldName, fieldValue);
           });
 
-      Long orderId = (Long) record.get("after_order_id");
-      String awbCode = record.get("after_awb") != null ? record.get("after_awb").toString() : null;
-      Long shipmentId = (Long) record.get("after_id");
+//      GenericRecord sourceRecord = (GenericRecord) record.get("source");
+
+      Long orderId = (Long) afterRecord.get("order_id");
+      String awbCode = afterRecord.get("awb") != null ? afterRecord.get("awb").toString() : null;
+      Long shipmentId = (Long) afterRecord.get("id");
 
       awbCodes.add(awbCode);
       orderIds.add(orderId);
       shipmentIds.add(shipmentId);
 
 
+      LOGGER.info("Fetching AWB details...");
       Map<String, Object> awbDetails = MysqlQueryUtil.queryWithPrefix("awbs", List.of("awb_code", "shipment_id"), List.of(awbCodes, shipmentIds), "awbs_", FieldConstants.AWBS_TABLE_FIELDS);
+      LOGGER.info("AWB details fetched: " + awbDetails);
+
+      LOGGER.info("Fetching Order details...");
       Map<String, Object> orderDetails = MysqlQueryUtil.queryWithPrefix("orders", List.of("id"), List.of(orderIds), "orders_", FieldConstants.ORDERS_TABLE_FIELDS);
+      LOGGER.info("Order details fetched: " + orderDetails);
 
 
-      Long awbId = (Long) awbDetails.get("awb_id");
+      Long awbId = (Long) awbDetails.get("awbs_id");
       awbIds.add(awbId);
 
-      Map<String, Object> awbRatesDetails = MysqlQueryUtil.queryWithPrefix("awb_rates", List.of("awb_id", "awb_code"), List.of(awbIds, awbCodes), "awbRates_", FieldConstants.AWB_RATES_TABLE_FIELDS);
+      LOGGER.info("Fetching AWB Rates details...");
+      Map<String, Object> awbRatesDetails = MysqlQueryUtil.queryWithPrefix("awb_rates", List.of("awb_id"), List.of(awbIds), "awbRates_", FieldConstants.AWB_RATES_TABLE_FIELDS);
+      LOGGER.info("AWB Rates details fetched: " + awbRatesDetails);
 
       awbDetails.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));
       orderDetails.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));
@@ -143,7 +194,10 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       finalJson.forEach(enrichedRecord::put);
       enrichedBatch.add(enrichedRecord);
     }
-    LOGGER.info("Enriched batch size: " + enrichedBatch.size());
+    LOGGER.info("Batch enrichment completed. Total enriched records: " + enrichedBatch.size());
+    if (LOGGER.isLoggable(Level.FINER)) {
+      LOGGER.finer("Enriched batch details: " + enrichedBatch);
+    }
     return enrichedBatch;
   }
 }

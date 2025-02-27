@@ -69,7 +69,6 @@ public class MysqlQueryUtil{
                     }
                 }
             }
-            LOGGER.info("Prepared statement parameters set. Total parameters: " + (index - 1));
             LOGGER.info("Executing query now...");
 
             ResultSet resultSet = preparedStatement.executeQuery();

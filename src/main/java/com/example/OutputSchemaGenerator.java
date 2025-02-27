@@ -2,6 +2,7 @@ package com.example;
 
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
+import java.nio.ByteBuffer;
 import org.apache.avro.JsonProperties;
 import org.apache.avro.LogicalTypes;
 import org.apache.avro.Schema;
@@ -17,35 +18,24 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import org.apache.avro.generic.GenericData;
 
 public class OutputSchemaGenerator {
 
   // List of MySQL tables from which to fetch fields.
   private static final List<String> MYSQL_TABLES = List.of("shipments", "orders", "awbs", "awb_rates");
 
-  // Load consumer properties and extract Schema Registry configuration.
-  private static final Properties properties = new Properties();
-  static {
-    try {
-      properties.load(Files.newInputStream(Paths.get(
-          "/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/consumer.properties")));
-    } catch (IOException e) {
-      throw new RuntimeException("Failed to load consumer properties", e);
-    }
-  }
-  private static final String schemaRegistryUrl = properties.getProperty("schema.registry.url");
-  private static final String inputTopic = "shipments";
-
   public static void main(String[] args) throws Exception {
     // Generate the output schema.
     Schema outputSchema = generateOutputSchema();
 
-    // Write the generated schema to a file.
-    File outFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/outputSchema1.avsc");
-    try (FileWriter writer = new FileWriter(outFile)) {
-      writer.write(outputSchema.toString(true));
-    }
-    System.out.println("Output schema generated and written to " + outFile.getAbsolutePath());
+    System.out.println(outputSchema.toString());
+//    // Write the generated schema to a file.
+//    File outFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/outputSchema1.avsc");
+//    try (FileWriter writer = new FileWriter(outFile)) {
+//      writer.write(outputSchema.toString(true));
+//    }
+//    System.out.println("Output schema generated and written to " + outFile.getAbsolutePath());
   }
 
   /**
@@ -86,21 +76,7 @@ public class OutputSchemaGenerator {
     return outputSchema;
   }
 
-  /**
-   * Fetches the Kafka input schema from the Schema Registry.
-   */
-  private static Schema fetchKafkaSchema() throws Exception {
-    SchemaRegistryClient schemaRegistryClient = new CachedSchemaRegistryClient(schemaRegistryUrl, 10);
-    Schema inputSchema;
-    try {
-      String subject = inputTopic + "-value";
-      String schemaString = schemaRegistryClient.getLatestSchemaMetadata(subject).getSchema();
-      inputSchema = new Schema.Parser().parse(schemaString);
-    } catch (Exception e) {
-      throw new RuntimeException("Failed to fetch schema from Schema Registry. Ensure the subject name and registry URL are correct.", e);
-    }
-    return inputSchema;
-  }
+
   /**
    * Fetches the column metadata for a given MySQL table and converts them to Avro fields.
    * Only columns in the allowed list (from FieldConstants) are included.
@@ -231,12 +207,15 @@ public class OutputSchemaGenerator {
     }
     return fields;
   }
+
   /**
    * Converts a SQL type (from java.sql.Types) to an Avro schema.
    * For DECIMAL/NUMERIC types, uses the provided precision and scale.
    * This mapping converts integer types (including unsigned) to LONG.
    */
   private static Schema sqlTypeToAvroSchema(int sqlType, int precision, int scale, boolean isUnsigned, String typeName, String columnName) {
+    System.out.println("Column: " + columnName + ", SQL Type: " + sqlType + ", Type Name: " + typeName);
+
     switch (sqlType) {
       case Types.INTEGER:
         if (isUnsigned) {
@@ -267,7 +246,11 @@ public class OutputSchemaGenerator {
         return Schema.create(Schema.Type.INT);
       case Types.DATE:
       case Types.TIME:
-        return Schema.create(Schema.Type.LONG);
+        if(typeName != null && typeName.toLowerCase().contains("datetime")){
+          return Schema.create(Schema.Type.LONG);
+        } else {
+          return Schema.create(Schema.Type.LONG);
+        }
       case Types.TIMESTAMP:
         if (typeName != null && typeName.toLowerCase().contains("datetime")) {
           return Schema.create(Schema.Type.LONG);
@@ -277,10 +260,14 @@ public class OutputSchemaGenerator {
       case Types.VARCHAR:
       case Types.CHAR:
       case Types.LONGVARCHAR:
+        if ("invoice_date".equalsIgnoreCase(columnName)) {
+          return Schema.create(Schema.Type.LONG);  // Convert it to long (Epoch time)
+        }
       default:
         return Schema.create(Schema.Type.STRING);
     }
   }
+
   /**
    * Converts a snake_case string to lowerCamelCase.
    * For example: "awb_rates" -> "awbRates"

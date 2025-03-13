@@ -56,15 +56,12 @@ public class OutputSchemaGenerator {
     List<Field> allFields = new ArrayList<>();
     allFields.addAll(mysqlFields);
 
+    // 5. Adding op field
+    Schema opFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING));
+    Schema.Field opField = new Schema.Field("op", opFieldSchema, null, JsonProperties.NULL_VALUE);
+    allFields.add(opField);
+
     // 5. Append the extra timestamp fields at the end.
-    Schema createdAtFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING));
-    Field createdAtField = new Field("created_at", createdAtFieldSchema, "Creation timestamp", JsonProperties.NULL_VALUE);
-    allFields.add(createdAtField);
-
-    Schema updatedAtFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING));
-    Field updatedAtField = new Field("updated_at", updatedAtFieldSchema, "Update timestamp", JsonProperties.NULL_VALUE);
-    allFields.add(updatedAtField);
-
     Schema tsFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG));
     Field tsField = new Field("ts_ms", tsFieldSchema, "Timestamp in milliseconds", JsonProperties.NULL_VALUE);
     allFields.add(tsField);

@@ -814,21 +814,11 @@
       "default": null
     },
     {
-      "name": "created_at",
+      "name": "op",
       "type": [
         "null",
         "string"
       ],
-      "doc": "Creation timestamp",
-      "default": null
-    },
-    {
-      "name": "updated_at",
-      "type": [
-        "null",
-        "string"
-      ],
-      "doc": "Update timestamp",
       "default": null
     },
     {

@@ -35,8 +35,8 @@ import java.util.logging.Logger;
 public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord>{
   private static final Logger LOGGER = Logger.getLogger(DataStreamLiveProd.class.getName());
 
-  private static final int BATCH_SIZE_LIMIT = 100;
-  private static final long TIMEOUT_LIMIT_MS = 3000;
+  private static final int BATCH_SIZE_LIMIT = 500;
+  private static final long TIMEOUT_LIMIT_MS = 2000;
 
   private long batchStartTime;
 
@@ -127,32 +127,42 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
   private List<GenericRecord> enrichBatch(List<GenericRecord> batch) {
     List<GenericRecord> enrichedBatch = new ArrayList<>();
     for (GenericRecord record : batch) {
+      GenericRecord valueRecord;
       if (LOGGER.isLoggable(Level.FINE)) {
         LOGGER.fine("Processing record for enrichment: " + record);
       }
+      String operation = record.get("op").toString();
+      Long timestamp = (Long)record.get("ts_ms");
+      if ("d".equals(operation)) {
+        valueRecord = (GenericRecord)record.get("before");
+      } else if ("u".equals(operation) || "c".equals(operation)) {
+        valueRecord = (GenericRecord)record.get("after");
+      } else {
+        LOGGER.warning("Unknown operation: " + operation);
+        continue;
+      }
+      if (valueRecord == null) {
+        LOGGER.warning("Value record is null for operation: " + operation);
+        continue;
+      }
+
       Map<String, Object> finalJson = new HashMap<>();
-      GenericRecord afterRecord = (GenericRecord) record.get("after");
-      afterRecord.getSchema().getFields().stream()
-          .filter(field -> FieldConstants.SHIPMENT_TOPIC_FIELDS.contains(field.name()))
-          .forEach(field -> {
-            String fieldName = field.name();
-            Object fieldValue = afterRecord.get(field.name());
-
-            // Process field value types (e.g., Utf8, BigDecimal)
-            if (fieldValue instanceof Utf8) {
-              fieldValue = fieldValue.toString();
-            } else if (fieldValue instanceof BigDecimal) {
-              fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) fieldValue, outputSchema, fieldName);
-            }
-
-            finalJson.put(fieldName, fieldValue);
-          });
+      valueRecord.getSchema().getFields().stream().filter(field2 -> FieldConstants.SHIPMENT_TOPIC_FIELDS.contains(field2.name())).forEach(field2 -> {
+        String fieldName = field2.name();
+        Object fieldValue = valueRecord.get(field2.name());
+        if (fieldValue instanceof Utf8) {
+          fieldValue = fieldValue.toString();
+        } else if (fieldValue instanceof BigDecimal) {
+          fieldValue = AvroBigDecimalUtil.serializeBigDecimal((BigDecimal)fieldValue, outputSchema, fieldName);
+        }
+        finalJson.put(fieldName, fieldValue);
+      });
 
 //      GenericRecord sourceRecord = (GenericRecord) record.get("source");
 
-      Long orderId = (Long) afterRecord.get("order_id");
-      String awbCode = afterRecord.get("awb") != null ? afterRecord.get("awb").toString() : null;
-      Long shipmentId = (Long) afterRecord.get("id");
+      Long orderId = (Long) valueRecord.get("order_id");
+      String awbCode = valueRecord.get("awb") != null ? valueRecord.get("awb").toString() : null;
+      Long shipmentId = (Long) valueRecord.get("id");
 
       awbCodes.add(awbCode);
       orderIds.add(orderId);
@@ -186,9 +196,8 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
       long currentTimestamp = System.currentTimeMillis();
       String currentTimestampStr = Instant.ofEpochMilli(currentTimestamp).atZone(ZoneId.systemDefault()).toString();
-      finalJson.put("created_at", finalJson.getOrDefault("created_at", currentTimestampStr));
-      finalJson.put("updated_at", currentTimestampStr);
-      finalJson.put("ts_ms", currentTimestamp);
+      finalJson.put("op", operation);
+      finalJson.put("ts_ms", timestamp);
 
       GenericRecord enrichedRecord = new GenericData.Record(outputSchema);
       finalJson.forEach(enrichedRecord::put);

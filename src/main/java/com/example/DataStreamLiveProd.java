@@ -46,9 +46,7 @@ public class DataStreamLiveProd {
 
     static {
         try {
-           // File outputSchemaFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/outputSchema1.avsc");
             String outputSchemaString = readFileFromResources("outputSchema1.avsc");
-           // String outputSchemaString = new String(Files.readAllBytes(outputSchemaFile.toPath()), StandardCharsets.UTF_8);
             outputSchema = new Schema.Parser().parse(outputSchemaString);
             LOGGER.info("Output Schema Leaded Successfully");
         } catch (Exception e) {
@@ -130,11 +128,10 @@ public class DataStreamLiveProd {
 
             LOGGER.info("Adding Watermark");
             WatermarkStrategy<GenericRecord> watermarkStrategy = WatermarkStrategy
-                .<GenericRecord>forMonotonousTimestamps()
-                .withTimestampAssigner((SerializableTimestampAssigner<GenericRecord>) (element, recordTimestamp) -> {
-                    // Use the current system time as the event timestamp
-                    return System.currentTimeMillis();
-                });
+                .<GenericRecord>forBoundedOutOfOrderness(Duration.ofSeconds(5))
+                .withTimestampAssigner((SerializableTimestampAssigner<GenericRecord>) (element, recordTimestamp) ->
+                    (Long) element.get("ts_ms")
+                );
 
             // Add the source to the environment
             LOGGER.info("Adding Kafka source to the Flink execution environment...");
@@ -142,9 +139,12 @@ public class DataStreamLiveProd {
             LOGGER.info("Kafka source added successfully.");
 
             DataStream<GenericRecord> enrichedStream = stream
+                .filter(value -> value.get("op") != null)
                 .keyBy(value -> {
-                    GenericRecord after = (GenericRecord) value.get("after");
-                    return after.get("id");
+                    String operation = value.get("op").toString();
+                    GenericRecord record = "d".equals(operation) ? (GenericRecord) value.get("before") : (GenericRecord) value.get("after");
+
+                    return (record != null && record.get("id") != null) ? record.get("id") : "null-key";
                 })
                 .flatMap(new BatchProcessor())
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));

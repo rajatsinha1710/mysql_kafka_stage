@@ -78,6 +78,7 @@ public class DataStreamLiveProd {
             config.set(PipelineOptions.FORCE_AVRO, Boolean.TRUE);
 
             StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironment(config);
+            env.setParallelism(4);
 
             Class<?> unmodColl = Class.forName("java.util.Collections$UnmodifiableCollection");
             env.getConfig().addDefaultKryoSerializer(unmodColl, UnmodifiableCollectionsSerializer.class);
@@ -128,7 +129,7 @@ public class DataStreamLiveProd {
 
             LOGGER.info("Adding Watermark");
             WatermarkStrategy<GenericRecord> watermarkStrategy = WatermarkStrategy
-                .<GenericRecord>forBoundedOutOfOrderness(Duration.ofSeconds(5))
+                .<GenericRecord>forMonotonousTimestamps()
                 .withTimestampAssigner((SerializableTimestampAssigner<GenericRecord>) (element, recordTimestamp) ->
                     (Long) element.get("ts_ms")
                 );

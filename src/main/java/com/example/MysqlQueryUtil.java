@@ -10,7 +10,7 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
-public class MysqlQueryUtil{
+public class MysqlQueryUtil {
 
     private static final Logger LOGGER = Logger.getLogger(MysqlQueryUtil.class.getName());
     private static final DataSource dataSource = HikariCPManager.getDataSource();
@@ -31,7 +31,7 @@ public class MysqlQueryUtil{
         }
 
         String fieldsClause = selectedFields.stream()
-            .map(field -> "`" + field + "`") // Add backticks for column safety
+            .map(field -> "`" + field + "`")
             .collect(Collectors.joining(", "));
 
         StringBuilder whereClause = new StringBuilder();
@@ -40,7 +40,7 @@ public class MysqlQueryUtil{
             List<Object> values = valuesList.get(i);
             if (!values.isEmpty()) {
                 String placeholders = values.stream().map(v -> "?").collect(Collectors.joining(", "));
-                if (!placeholders.isEmpty()) {  // Ensure valid SQL
+                if (!placeholders.isEmpty()) {
                     if (whereClause.length() > 0) {
                         whereClause.append(" AND ");
                     }
@@ -63,14 +63,12 @@ public class MysqlQueryUtil{
             int index = 1;
             for (int i = 0; i < columns.size(); i++) {
                 List<Object> values = valuesList.get(i);
-                if (!values.isEmpty()) {
-                    for (Object value : values) {
-                        preparedStatement.setObject(index++, value);
-                    }
+                for (Object value : values) {
+                    preparedStatement.setObject(index++, value);
                 }
             }
-            LOGGER.info("Executing query now...");
 
+            LOGGER.info("Executing query now...");
             ResultSet resultSet = preparedStatement.executeQuery();
             int rowCount = 0;
             while (resultSet.next()) {
@@ -81,14 +79,14 @@ public class MysqlQueryUtil{
             }
             LOGGER.info("Query executed successfully. Number of rows retrieved: " + rowCount);
         } catch (Exception e) {
-            LOGGER.severe("Error querying MySQL: " + e.getMessage());
-            result.put(prefix + "error", e.getMessage());
+            LOGGER.severe("Error querying MySQL for table '" + tableName + "' with prefix '" + prefix + "': " + e.getMessage());
         }
+
         return result;
     }
 
     private static boolean isValidTableName(String tableName) {
-        List<String> allowedTables = List.of("orders", "awbs", "awb_rates"); // Add valid table names
+        List<String> allowedTables = List.of("orders", "awbs", "awb_rates");
         return allowedTables.contains(tableName);
     }
 }

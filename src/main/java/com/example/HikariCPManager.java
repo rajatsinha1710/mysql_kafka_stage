@@ -17,7 +17,7 @@ public class HikariCPManager {
         config.setJdbcUrl("jdbc:mysql://slave-dr.shiprocket.in:3306/multichannel");
         config.setUsername("rajat-bfrs02971");
         config.setPassword("RqhD91A50tZF5CA");
-        config.setMaximumPoolSize(50); // Adjust based on your expected load
+        config.setMaximumPoolSize(10); // Adjust based on your expected load
 
         // Additional logging for pool settings
         LOGGER.info("Database Connection Configuration:");

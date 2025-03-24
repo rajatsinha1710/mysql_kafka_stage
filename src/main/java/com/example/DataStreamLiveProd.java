@@ -91,7 +91,7 @@ public class DataStreamLiveProd {
             String bootstrapServers = properties.getProperty("bootstrap.servers");
             String schemaRegistryUrl = properties.getProperty("schema.registry.url");
             String inputTopic = "source_multichannel_avro.multichannel.shipments";
-            String outputTopic = "merged_stream_pinot";
+            String outputTopic = "merged_stream_pinot_2";
             String groupId = properties.getProperty("group.id");
 
             LOGGER.info("Bootstrap Servers: " + bootstrapServers);
@@ -147,7 +147,7 @@ public class DataStreamLiveProd {
 
                     return (record != null && record.get("id") != null) ? record.get("id") : "null-key";
                 })
-                .flatMap(new BatchProcessor())
+                .process(new AsyncBatchEnrichmentProcessFunction(outputSchema))
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));
 
             KafkaSink<GenericRecord> kafkaSink = KafkaSink.<GenericRecord>builder()

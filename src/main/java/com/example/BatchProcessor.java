@@ -132,7 +132,9 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
         LOGGER.fine("Processing record for enrichment: " + record);
       }
       String operation = record.get("op").toString();
-      Long timestamp = (Long)record.get("ts_ms");
+      Long tsMsKafka = (Long)record.get("ts_ms");
+      Long tsMsSystem = System.currentTimeMillis();
+
       if ("d".equals(operation)) {
         valueRecord = (GenericRecord)record.get("before");
       } else if ("u".equals(operation) || "c".equals(operation)) {
@@ -148,7 +150,7 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
       Map<String, Object> finalJson = new HashMap<>();
       valueRecord.getSchema().getFields().stream().filter(field2 -> FieldConstants.SHIPMENT_TOPIC_FIELDS.contains(field2.name())).forEach(field2 -> {
-        String fieldName = field2.name();
+        String fieldName = "s_" + field2.name();
         Object fieldValue = valueRecord.get(field2.name());
         if (fieldValue instanceof Utf8) {
           fieldValue = fieldValue.toString();
@@ -158,7 +160,6 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
         finalJson.put(fieldName, fieldValue);
       });
 
-//      GenericRecord sourceRecord = (GenericRecord) record.get("source");
 
       Long orderId = (Long) valueRecord.get("order_id");
       String awbCode = valueRecord.get("awb") != null ? valueRecord.get("awb").toString() : null;
@@ -170,19 +171,19 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
 
       LOGGER.info("Fetching AWB details...");
-      Map<String, Object> awbDetails = MysqlQueryUtil.queryWithPrefix("awbs", List.of("awb_code", "shipment_id"), List.of(awbCodes, shipmentIds), "awbs_", FieldConstants.AWBS_TABLE_FIELDS);
+      Map<String, Object> awbDetails = MysqlQueryUtil.queryWithPrefix("awbs", List.of("awb_code", "shipment_id"), List.of(awbCodes, shipmentIds), "a_", FieldConstants.AWBS_TABLE_FIELDS);
       LOGGER.info("AWB details fetched: " + awbDetails);
 
       LOGGER.info("Fetching Order details...");
-      Map<String, Object> orderDetails = MysqlQueryUtil.queryWithPrefix("orders", List.of("id"), List.of(orderIds), "orders_", FieldConstants.ORDERS_TABLE_FIELDS);
+      Map<String, Object> orderDetails = MysqlQueryUtil.queryWithPrefix("orders", List.of("id"), List.of(orderIds), "o_", FieldConstants.ORDERS_TABLE_FIELDS);
       LOGGER.info("Order details fetched: " + orderDetails);
 
 
-      Long awbId = (Long) awbDetails.get("awbs_id");
+      Long awbId = (Long) awbDetails.get("a_id");
       awbIds.add(awbId);
 
       LOGGER.info("Fetching AWB Rates details...");
-      Map<String, Object> awbRatesDetails = MysqlQueryUtil.queryWithPrefix("awb_rates", List.of("awb_id"), List.of(awbIds), "awbRates_", FieldConstants.AWB_RATES_TABLE_FIELDS);
+      Map<String, Object> awbRatesDetails = MysqlQueryUtil.queryWithPrefix("awb_rates", List.of("awb_id"), List.of(awbIds), "ar_", FieldConstants.AWB_RATES_TABLE_FIELDS);
       LOGGER.info("AWB Rates details fetched: " + awbRatesDetails);
 
       awbDetails.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));
@@ -197,10 +198,18 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       long currentTimestamp = System.currentTimeMillis();
       String currentTimestampStr = Instant.ofEpochMilli(currentTimestamp).atZone(ZoneId.systemDefault()).toString();
       finalJson.put("op", operation);
-      finalJson.put("ts_ms", timestamp);
+      finalJson.put("ts_ms_kafka", tsMsKafka);
+      finalJson.put("ts_ms_system", tsMsSystem);
+
 
       GenericRecord enrichedRecord = new GenericData.Record(outputSchema);
-      finalJson.forEach(enrichedRecord::put);
+      for (Map.Entry<String, Object> entry : finalJson.entrySet()) {
+        if (outputSchema.getField(entry.getKey()) != null) {
+          enrichedRecord.put(entry.getKey(), entry.getValue());
+        } else {
+          LOGGER.warning("Field not in schema, skipping: " + entry.getKey());
+        }
+      }
       enrichedBatch.add(enrichedRecord);
     }
     LOGGER.info("Batch enrichment completed. Total enriched records: " + enrichedBatch.size());

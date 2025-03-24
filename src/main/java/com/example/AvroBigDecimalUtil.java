@@ -6,13 +6,27 @@ import org.apache.avro.Schema;
 
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
+import java.util.logging.Logger;
 
 public class AvroBigDecimalUtil {
+    private static final Logger LOGGER = Logger.getLogger(AvroBigDecimalUtil.class.getName());
     private static final Conversions.DecimalConversion DECIMAL_CONVERSION = new Conversions.DecimalConversion();
 
-    // Extract precision and scale from schema
+    // Extract precision and scale from schema safely
     public static LogicalTypes.Decimal getDecimalTypeFromSchema(Schema schema, String fieldName) {
-        Schema fieldSchema = schema.getField(fieldName).schema();
+        if (schema == null) {
+            throw new IllegalArgumentException("Schema is null.");
+        }
+        if (fieldName == null || fieldName.isEmpty()) {
+            throw new IllegalArgumentException("Field name is null or empty.");
+        }
+
+        Schema.Field field = schema.getField(fieldName);
+        if (field == null) {
+            throw new IllegalArgumentException("Field '" + fieldName + "' does not exist in schema: " + schema);
+        }
+
+        Schema fieldSchema = field.schema();
 
         // Handle Union Type (nullable fields)
         if (fieldSchema.getType() == Schema.Type.UNION) {
@@ -28,15 +42,23 @@ public class AvroBigDecimalUtil {
             return (LogicalTypes.Decimal) fieldSchema.getLogicalType();
         }
 
-        throw new IllegalArgumentException("Field '" + fieldName + "' is not a decimal type.");
+        throw new IllegalArgumentException("Field '" + fieldName + "' is not a decimal type in schema: " + schema);
     }
 
     public static ByteBuffer serializeBigDecimal(BigDecimal value, Schema schema, String fieldName) {
+        if (value == null) {
+            LOGGER.warning("Attempted to serialize a null BigDecimal for field: " + fieldName);
+            return null;
+        }
         LogicalTypes.Decimal decimalType = getDecimalTypeFromSchema(schema, fieldName);
         return DECIMAL_CONVERSION.toBytes(value, null, decimalType);
     }
 
     public static BigDecimal deserializeBigDecimal(ByteBuffer bytes, Schema schema, String fieldName) {
+        if (bytes == null) {
+            LOGGER.warning("Attempted to deserialize a null ByteBuffer for field: " + fieldName);
+            return null;
+        }
         LogicalTypes.Decimal decimalType = getDecimalTypeFromSchema(schema, fieldName);
         return DECIMAL_CONVERSION.fromBytes(bytes, null, decimalType);
     }
@@ -49,27 +71,36 @@ public class AvroBigDecimalUtil {
      * @param outputSchema the output schema for the enriched record.
      * @return processed value.
      */
-
     public static Object processMySQLData(Object value, String key, Schema outputSchema) {
         if (value == null) {
-            return null; // Handle null values
+            return null;
         }
 
         if (value instanceof Boolean) {
-            // Convert Boolean to Integer (1 for true, 0 for false)
             return (boolean) value ? 1 : 0;
         } else if (value instanceof BigDecimal) {
-            // Serialize BigDecimal to Avro format (or any other required format)
             return AvroBigDecimalUtil.serializeBigDecimal((BigDecimal) value, outputSchema, key);
         } else if (value instanceof Integer || value instanceof Long) {
-            // Return Long or Integer as they are
             return value;
         } else if (value instanceof String) {
-            // Return String as is
             return value;
+        } else if (value instanceof java.sql.Timestamp) {
+            Schema fieldSchema = outputSchema.getField(key).schema();
+            Schema actualSchema = fieldSchema.getType() == Schema.Type.UNION
+                ? fieldSchema.getTypes().stream().filter(s -> s.getType() != Schema.Type.NULL).findFirst().orElse(null)
+                : fieldSchema;
+
+            if (actualSchema != null && actualSchema.getType() == Schema.Type.STRING) {
+                return ((java.sql.Timestamp) value).toInstant().toString(); // ISO-8601 string
+            } else if (actualSchema != null && actualSchema.getType() == Schema.Type.LONG) {
+                return ((java.sql.Timestamp) value).getTime(); // epoch millis
+            } else {
+                LOGGER.warning("Unexpected schema type for timestamp field '" + key + "', defaulting to string");
+                return ((java.sql.Timestamp) value).toInstant().toString();
+            }
         } else {
-            // For unknown types, just return the value as it is
-            return value;
+            // fallback
+            return value.toString(); // safest fallback for unknown types
         }
     }
 }

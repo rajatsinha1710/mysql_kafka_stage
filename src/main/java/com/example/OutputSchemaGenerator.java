@@ -1,119 +1,60 @@
 package com.example;
 
-import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
-import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
-import java.nio.ByteBuffer;
 import org.apache.avro.JsonProperties;
 import org.apache.avro.LogicalTypes;
 import org.apache.avro.Schema;
 import org.apache.avro.Schema.Field;
-import java.io.File;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.sql.*;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Properties;
-import java.util.Set;
-import org.apache.avro.generic.GenericData;
+import java.util.*;
+import java.util.logging.Logger;
 
 public class OutputSchemaGenerator {
+  private static final Logger LOGGER = Logger.getLogger(OutputSchemaGenerator.class.getName());
 
-  // List of MySQL tables from which to fetch fields.
-  private static final List<String> MYSQL_TABLES = List.of("shipments", "orders", "awbs", "awb_rates");
+  // Table prefixes
+  private static final Map<String, String> TABLE_PREFIXES = Map.of(
+      "shipments", "s_",
+      "orders", "o_",
+      "awbs", "a_",
+      "awb_rates", "ar_"
+  );
 
   public static void main(String[] args) throws Exception {
-    // Generate the output schema.
     Schema outputSchema = generateOutputSchema();
-
     System.out.println(outputSchema.toString());
-//    // Write the generated schema to a file.
-//    File outFile = new File("/Users/rajatsinha/Desktop/mysql_kafka_stage/mysql_kafka_prod/src/main/resources/outputSchema1.avsc");
-//    try (FileWriter writer = new FileWriter(outFile)) {
-//      writer.write(outputSchema.toString(true));
-//    }
-//    System.out.println("Output schema generated and written to " + outFile.getAbsolutePath());
   }
 
-  /**
-   * Generates the output Avro schema by merging fields from MySQL tables and appending extra timestamp fields.
-   * Every field's schema is wrapped in a union with null.
-   */
   public static Schema generateOutputSchema() throws Exception {
-    // 3. Fetch MySQL fields from the metadata for each table using HikariCPManager.
-    List<Field> mysqlFields = new ArrayList<>();
+    List<Field> allFields = new ArrayList<>();
+
     try (Connection conn = HikariCPManager.getDataSource().getConnection()) {
       DatabaseMetaData metaData = conn.getMetaData();
-      for (String table : MYSQL_TABLES) {
-        mysqlFields.addAll(fetchMySQLFields(metaData, table));
+      for (String table : TABLE_PREFIXES.keySet()) {
+        allFields.addAll(fetchMySQLFields(metaData, table, TABLE_PREFIXES.get(table)));
       }
     }
 
-    // 4. Merge the fields.
-    List<Field> allFields = new ArrayList<>();
-    allFields.addAll(mysqlFields);
+    // Adding additional metadata fields
+    allFields.add(new Field("op", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING)), null, JsonProperties.NULL_VALUE));
+    allFields.add(new Field("ts_ms_kafka", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "Kafka event timestamp", JsonProperties.NULL_VALUE));
+    allFields.add(new Field("ts_ms_system", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "System processing timestamp", JsonProperties.NULL_VALUE));
 
-    // 5. Adding op field
-    Schema opFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING));
-    Schema.Field opField = new Schema.Field("op", opFieldSchema, null, JsonProperties.NULL_VALUE);
-    allFields.add(opField);
-
-    // 5. Append the extra timestamp fields at the end.
-    Schema tsFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG));
-    Field tsField = new Field("ts_ms", tsFieldSchema, "Timestamp in milliseconds", JsonProperties.NULL_VALUE);
-    allFields.add(tsField);
-
-    // 6. Create a new record schema with the merged fields.
     Schema outputSchema = Schema.createRecord("OutputRecord", null, "com.example", false);
     outputSchema.setFields(allFields);
 
     return outputSchema;
   }
 
-
-  /**
-   * Fetches the column metadata for a given MySQL table and converts them to Avro fields.
-   * Only columns in the allowed list (from FieldConstants) are included.
-   * Field names are prefixed with the lowerCamelCase version of the table name.
-   * Every field's schema is wrapped in a union with null and its default is set as specified.
-   */
-  private static List<Field> fetchMySQLFields(DatabaseMetaData metaData, String tableName) throws SQLException {
+  private static List<Field> fetchMySQLFields(DatabaseMetaData metaData, String tableName, String prefix) throws SQLException {
     List<Field> fields = new ArrayList<>();
-    List<String> allowedFields;
-    switch (tableName.toLowerCase()) {
-      case "shipments":
-        allowedFields = FieldConstants.SHIPMENT_TOPIC_FIELDS;
-        break;
-      case "orders":
-        allowedFields = FieldConstants.ORDERS_TABLE_FIELDS;
-        break;
-      case "awbs":
-        allowedFields = FieldConstants.AWBS_TABLE_FIELDS;
-        break;
-      case "awb_rates":
-        allowedFields = FieldConstants.AWB_RATES_TABLE_FIELDS;
-        break;
-      default:
-        allowedFields = new ArrayList<>();
-    }
-    // Use an empty prefix for "shipments"; otherwise, convert table name to lowerCamelCase.
-    String tablePrefix = tableName.equalsIgnoreCase("shipments") ? "" : toLowerCamelCase(tableName);
+    List<String> allowedFields = getAllowedFields(tableName);
     Set<String> addedColumns = new HashSet<>();
 
     try (ResultSet rs = metaData.getColumns(null, null, tableName, null)) {
       while (rs.next()) {
-        String actualTableName = rs.getString("TABLE_NAME");
-        if (!tableName.equalsIgnoreCase(actualTableName)) {
-          continue;
-        }
         String columnName = rs.getString("COLUMN_NAME");
-        if (!allowedFields.contains(columnName)) {
-          continue;
-        }
-        if (addedColumns.contains(columnName)) {
+
+        if (!allowedFields.contains(columnName) || addedColumns.contains(columnName)) {
           continue;
         }
         addedColumns.add(columnName);
@@ -125,113 +66,41 @@ public class OutputSchemaGenerator {
         int scale = rs.getInt("DECIMAL_DIGITS");
 
         Schema baseSchema = sqlTypeToAvroSchema(dataType, precision, scale, isUnsigned, typeName, columnName);
-        // Do not wrap baseSchema yet.
-        String finalFieldName = tablePrefix.isEmpty() ? columnName : tablePrefix + "_" + columnName;
 
-        String defaultValStr = rs.getString("COLUMN_DEF");
-        if (defaultValStr != null && defaultValStr.trim().isEmpty()) {
-          defaultValStr = null;
-        }
+        // **APPLY EXPLICIT PREFIX**
+        String finalFieldName = prefix + columnName;
 
-        Object defaultVal = null;
-        // Unwrap union if present (not needed here because baseSchema is non-union).
-        Schema effectiveSchema = baseSchema;
-        if (baseSchema.getType() == Schema.Type.UNION) {
-          for (Schema s : baseSchema.getTypes()) {
-            if (s.getType() != Schema.Type.NULL) {
-              effectiveSchema = s;
-              break;
-            }
-          }
-        }
+        Object defaultVal = determineDefaultValue(rs, baseSchema);
 
-        // For DECIMAL/NUMERIC fields, ignore metadata default and force default to null.
-        if ((dataType == Types.NUMERIC || dataType == Types.DECIMAL)
-            && effectiveSchema.getType() == Schema.Type.BYTES
-            && effectiveSchema.getLogicalType() instanceof LogicalTypes.Decimal) {
-          defaultVal = JsonProperties.NULL_VALUE;
-        } else if (defaultValStr != null) {
-          switch (effectiveSchema.getType()) {
-            case INT:
-              try {
-                defaultVal = Integer.parseInt(defaultValStr);
-              } catch (NumberFormatException e) {
-                defaultVal = null;
-              }
-              break;
-            case LONG:
-              try {
-                defaultVal = Long.parseLong(defaultValStr);
-              } catch (NumberFormatException e) {
-                defaultVal = null;
-              }
-              break;
-            case FLOAT:
-              try {
-                defaultVal = Float.parseFloat(defaultValStr);
-              } catch (NumberFormatException e) {
-                defaultVal = null;
-              }
-              break;
-            case DOUBLE:
-              try {
-                defaultVal = Double.parseDouble(defaultValStr);
-              } catch (NumberFormatException e) {
-                defaultVal = null;
-              }
-              break;
-            default:
-              defaultVal = defaultValStr;
-              break;
-          }
-        } else {
-          defaultVal = JsonProperties.NULL_VALUE;
-        }
+        // Build the union schema
+        Schema finalFieldSchema = (defaultVal != null && !defaultVal.equals(JsonProperties.NULL_VALUE))
+            ? Schema.createUnion(baseSchema, Schema.create(Schema.Type.NULL))
+            : Schema.createUnion(Schema.create(Schema.Type.NULL), baseSchema);
 
-        // Build the union ordering based on whether defaultVal is non-null.
-        Schema finalFieldSchema;
-        if (defaultVal != null && !defaultVal.equals(JsonProperties.NULL_VALUE)) {
-          // If default is non-null, union ordering: [baseSchema, "null"]
-          finalFieldSchema = Schema.createUnion(baseSchema, Schema.create(Schema.Type.NULL));
-        } else {
-          // If default is null, union ordering: ["null", baseSchema]
-          finalFieldSchema = Schema.createUnion(Schema.create(Schema.Type.NULL), baseSchema);
-        }
-
-        Field field = new Field(finalFieldName, finalFieldSchema, null, defaultVal);
-        fields.add(field);
+        fields.add(new Field(finalFieldName, finalFieldSchema, null, defaultVal));
       }
     }
     return fields;
   }
 
-  /**
-   * Converts a SQL type (from java.sql.Types) to an Avro schema.
-   * For DECIMAL/NUMERIC types, uses the provided precision and scale.
-   * This mapping converts integer types (including unsigned) to LONG.
-   */
-  private static Schema sqlTypeToAvroSchema(int sqlType, int precision, int scale, boolean isUnsigned, String typeName, String columnName) {
-    System.out.println("Column: " + columnName + ", SQL Type: " + sqlType + ", Type Name: " + typeName);
+  private static List<String> getAllowedFields(String tableName) {
+    switch (tableName.toLowerCase()) {
+      case "shipments": return FieldConstants.SHIPMENT_TOPIC_FIELDS;
+      case "orders": return FieldConstants.ORDERS_TABLE_FIELDS;
+      case "awbs": return FieldConstants.AWBS_TABLE_FIELDS;
+      case "awb_rates": return FieldConstants.AWB_RATES_TABLE_FIELDS;
+      default: return new ArrayList<>();
+    }
+  }
 
+  private static Schema sqlTypeToAvroSchema(int sqlType, int precision, int scale, boolean isUnsigned, String typeName, String columnName) {
     switch (sqlType) {
-      case Types.INTEGER:
-        if (isUnsigned) {
-          return Schema.create(Schema.Type.LONG);
-        } else {
-          return Schema.create(Schema.Type.INT);
-        }
+      case Types.INTEGER: return isUnsigned ? Schema.create(Schema.Type.LONG) : Schema.create(Schema.Type.INT);
       case Types.SMALLINT:
-      case Types.TINYINT:
-        return Schema.create(Schema.Type.INT);
-      case Types.BIGINT:
-        if ("status".equalsIgnoreCase(columnName)) {
-          return Schema.create(Schema.Type.INT);
-        }
-        return Schema.create(Schema.Type.LONG);
-      case Types.FLOAT:
-        return Schema.create(Schema.Type.FLOAT);
-      case Types.DOUBLE:
-        return Schema.create(Schema.Type.DOUBLE);
+      case Types.TINYINT: return Schema.create(Schema.Type.INT);
+      case Types.BIGINT: return "status".equalsIgnoreCase(columnName) ? Schema.create(Schema.Type.INT) : Schema.create(Schema.Type.LONG);
+      case Types.FLOAT: return Schema.create(Schema.Type.FLOAT);
+      case Types.DOUBLE: return Schema.create(Schema.Type.DOUBLE);
       case Types.NUMERIC:
       case Types.DECIMAL:
         Schema bytesSchema = Schema.create(Schema.Type.BYTES);
@@ -239,50 +108,40 @@ public class OutputSchemaGenerator {
         decimalType.addToSchema(bytesSchema);
         return bytesSchema;
       case Types.BOOLEAN:
-      case Types.BIT:
-        return Schema.create(Schema.Type.INT);
+      case Types.BIT: return Schema.create(Schema.Type.INT);
       case Types.DATE:
       case Types.TIME:
-        if(typeName != null && typeName.toLowerCase().contains("datetime")){
-          return Schema.create(Schema.Type.LONG);
-        } else {
-          return Schema.create(Schema.Type.LONG);
-        }
       case Types.TIMESTAMP:
-        if (typeName != null && typeName.toLowerCase().contains("datetime")) {
-          return Schema.create(Schema.Type.LONG);
-        } else {
-          return Schema.create(Schema.Type.STRING);
-        }
+        return (typeName != null && typeName.toLowerCase().contains("datetime"))
+            ? Schema.create(Schema.Type.LONG)
+            : Schema.create(Schema.Type.STRING);
       case Types.VARCHAR:
       case Types.CHAR:
       case Types.LONGVARCHAR:
-        if ("invoice_date".equalsIgnoreCase(columnName)) {
-          return Schema.create(Schema.Type.LONG);  // Convert it to long (Epoch time)
-        }
-      default:
-        return Schema.create(Schema.Type.STRING);
+        return "invoice_date".equalsIgnoreCase(columnName) ? Schema.create(Schema.Type.LONG) : Schema.create(Schema.Type.STRING);
+      default: return Schema.create(Schema.Type.STRING);
     }
   }
 
-  /**
-   * Converts a snake_case string to lowerCamelCase.
-   * For example: "awb_rates" -> "awbRates"
-   */
-  private static String toLowerCamelCase(String input) {
-    String[] parts = input.split("_");
-    if (parts.length == 0) {
-      return input;
+  private static Object determineDefaultValue(ResultSet rs, Schema baseSchema) throws SQLException {
+    String defaultValStr = rs.getString("COLUMN_DEF");
+    if (defaultValStr != null && defaultValStr.trim().isEmpty()) {
+      defaultValStr = null;
     }
-    StringBuilder result = new StringBuilder(parts[0].toLowerCase());
-    for (int i = 1; i < parts.length; i++) {
-      if (parts[i].length() > 0) {
-        result.append(Character.toUpperCase(parts[i].charAt(0)));
-        if (parts[i].length() > 1) {
-          result.append(parts[i].substring(1).toLowerCase());
+    Object defaultVal = null;
+    if (defaultValStr != null) {
+      try {
+        switch (baseSchema.getType()) {
+          case INT: defaultVal = Integer.parseInt(defaultValStr); break;
+          case LONG: defaultVal = Long.parseLong(defaultValStr); break;
+          case FLOAT: defaultVal = Float.parseFloat(defaultValStr); break;
+          case DOUBLE: defaultVal = Double.parseDouble(defaultValStr); break;
+          default: defaultVal = defaultValStr; break;
         }
+      } catch (NumberFormatException e) {
+        defaultVal = null;
       }
     }
-    return result.toString();
+    return (defaultVal == null) ? JsonProperties.NULL_VALUE : defaultVal;
   }
 }

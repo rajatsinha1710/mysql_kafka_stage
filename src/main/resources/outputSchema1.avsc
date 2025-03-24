@@ -4,7 +4,7 @@
   "namespace": "com.example",
   "fields": [
     {
-      "name": "id",
+      "name": "a_id",
       "type": [
         "null",
         "long"
@@ -12,31 +12,7 @@
       "default": null
     },
     {
-      "name": "order_id",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "company_id",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "channel_id",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "invoice_no",
+      "name": "a_awb_code",
       "type": [
         "null",
         "string"
@@ -44,108 +20,7 @@
       "default": null
     },
     {
-      "name": "encrypt_invoice_name",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "invoice_date",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "courier",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "sr_courier_id",
-      "type": [
-        "null",
-        "int"
-      ],
-      "default": null
-    },
-    {
-      "name": "awb",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "entry_tax",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awb_assign_date",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "method",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "channel_shipment_id",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "weight",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "dimensions",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "volumetric_weight",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "quantity",
+      "name": "a_shipment_id",
       "type": [
         "int",
         "null"
@@ -153,7 +28,7 @@
       "default": 0
     },
     {
-      "name": "cost",
+      "name": "a_applied_weight_amount",
       "type": [
         "null",
         {
@@ -166,7 +41,7 @@
       "default": null
     },
     {
-      "name": "tax",
+      "name": "a_charge_weight_amount",
       "type": [
         "null",
         {
@@ -179,33 +54,15 @@
       "default": null
     },
     {
-      "name": "cod_charges",
+      "name": "ar_awb_id",
       "type": [
         "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
+        "int"
       ],
       "default": null
     },
     {
-      "name": "total",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "seller_address",
+      "name": "ar_zone",
       "type": [
         "null",
         "string"
@@ -213,7 +70,7 @@
       "default": null
     },
     {
-      "name": "pickup_address_id",
+      "name": "s_id",
       "type": [
         "null",
         "long"
@@ -221,7 +78,31 @@
       "default": null
     },
     {
-      "name": "shipping_address",
+      "name": "s_order_id",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_company_id",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_channel_id",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_courier",
       "type": [
         "null",
         "string"
@@ -229,7 +110,15 @@
       "default": null
     },
     {
-      "name": "customer_details",
+      "name": "s_sr_courier_id",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_awb",
       "type": [
         "null",
         "string"
@@ -237,15 +126,39 @@
       "default": null
     },
     {
-      "name": "isd_code",
+      "name": "s_awb_assign_date",
       "type": [
         "null",
-        "string"
+        "long"
       ],
       "default": null
     },
     {
-      "name": "status",
+      "name": "s_pickup_generated_date",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_pickup_address_id",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_return_pickup_address_id",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_status",
       "type": [
         "int",
         "null"
@@ -253,23 +166,7 @@
       "default": 1
     },
     {
-      "name": "state_type",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "sub_status",
-      "type": [
-        "null",
-        "int"
-      ],
-      "default": null
-    },
-    {
-      "name": "status_code",
+      "name": "s_rto_initiated_date",
       "type": [
         "null",
         "string"
@@ -277,15 +174,31 @@
       "default": null
     },
     {
-      "name": "shipment_zone",
+      "name": "s_rto_delivered_date",
       "type": [
         "null",
-        "int"
+        "string"
       ],
       "default": null
     },
     {
-      "name": "orders_company_id",
+      "name": "s_created_at",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_updated_at",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "s_etd",
       "type": [
         "null",
         "long"
@@ -293,7 +206,7 @@
       "default": null
     },
     {
-      "name": "orders_channel_id",
+      "name": "o_id",
       "type": [
         "null",
         "long"
@@ -301,15 +214,7 @@
       "default": null
     },
     {
-      "name": "orders_expedited",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "orders_shipping_method",
+      "name": "o_shipping_method",
       "type": [
         "string",
         "null"
@@ -317,7 +222,7 @@
       "default": "SR"
     },
     {
-      "name": "orders_sla",
+      "name": "o_sla",
       "type": [
         "int",
         "null"
@@ -325,7 +230,7 @@
       "default": 48
     },
     {
-      "name": "orders_channel_order_id",
+      "name": "o_customer_city",
       "type": [
         "null",
         "string"
@@ -333,7 +238,7 @@
       "default": null
     },
     {
-      "name": "orders_customer_name",
+      "name": "o_customer_state",
       "type": [
         "null",
         "string"
@@ -341,7 +246,7 @@
       "default": null
     },
     {
-      "name": "orders_payment_method",
+      "name": "o_customer_pincode",
       "type": [
         "null",
         "string"
@@ -349,7 +254,7 @@
       "default": null
     },
     {
-      "name": "orders_payment_status",
+      "name": "o_payment_method",
       "type": [
         "null",
         "string"
@@ -357,459 +262,36 @@
       "default": null
     },
     {
-      "name": "orders_currency",
+      "name": "o_net_total",
       "type": [
-        "string",
-        "null"
-      ],
-      "default": "INR"
-    },
-    {
-      "name": "orders_exchange_rate_usd",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 6
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "orders_exchange_rate_inr",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 6
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "orders_discount",
-      "type": [
-        "null",
         {
           "type": "bytes",
           "logicalType": "decimal",
           "precision": 10,
           "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "orders_net_total",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "orders_total",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "orders_tax",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "orders_status",
-      "type": [
-        "int",
+        },
         "null"
       ],
-      "default": 1
+      "default": "0.00"
     },
     {
-      "name": "orders_status_code",
+      "name": "o_total",
+      "type": [
+        {
+          "type": "bytes",
+          "logicalType": "decimal",
+          "precision": 10,
+          "scale": 2
+        },
+        "null"
+      ],
+      "default": "0.00"
+    },
+    {
+      "name": "o_created_at",
       "type": [
         "null",
         "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_id",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_courier_company_id",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_awb_code",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_cod",
-      "type": [
-        "null",
-        "int"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_order_id",
-      "type": [
-        "null",
-        "long"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_awb_code_status",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_applied_weight",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 3
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_charged_weight",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 3
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_billed_weight",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 3
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_applied_weight_amount",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_charge_weight_amount",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_billed_weight_amount",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_is_charge_deducted",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_partially_billed",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_company_id",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_company_address_id",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_flat_charges",
-      "type": [
-        "null",
-        {
-          "type": "bytes",
-          "logicalType": "decimal",
-          "precision": 10,
-          "scale": 2
-        }
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_routing_code",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_freight_percentage",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_paid_status",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_paid_against_balance",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_return_awb_code",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbs_manually_shipped",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_manually_delivered",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbs_status",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbRates_awb_id",
-      "type": [
-        "null",
-        "int"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_uid",
-      "type": [
-        "long",
-        "null"
-      ],
-      "default": 1
-    },
-    {
-      "name": "awbRates_is_domestic",
-      "type": [
-        "int",
-        "null"
-      ],
-      "default": 1
-    },
-    {
-      "name": "awbRates_shipping_rate_per_half_kg",
-      "type": [
-        "null",
-        "double"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_shipping_rate_per_another_half_kg",
-      "type": [
-        "double",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbRates_rto_rate_per_half_kg",
-      "type": [
-        "null",
-        "double"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_cod_charges",
-      "type": [
-        "null",
-        "double"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_declared_value",
-      "type": [
-        "null",
-        "double"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_entry_tax",
-      "type": [
-        "null",
-        "double"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_applicable_reverse_entry_tax",
-      "type": [
-        "double",
-        "null"
-      ],
-      "default": 0
-    },
-    {
-      "name": "awbRates_cod_multiplier",
-      "type": [
-        "null",
-        "double"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_pickup_postcode",
-      "type": [
-        "null",
-        "int"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_delivery_postcode",
-      "type": [
-        "null",
-        "int"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_zone",
-      "type": [
-        "null",
-        "string"
-      ],
-      "default": null
-    },
-    {
-      "name": "awbRates_plan_id",
-      "type": [
-        "null",
-        "int"
       ],
       "default": null
     },
@@ -822,12 +304,21 @@
       "default": null
     },
     {
-      "name": "ts_ms",
+      "name": "ts_ms_kafka",
       "type": [
         "null",
         "long"
       ],
-      "doc": "Timestamp in milliseconds",
+      "doc": "Kafka event timestamp",
+      "default": null
+    },
+    {
+      "name": "ts_ms_system",
+      "type": [
+        "null",
+        "long"
+      ],
+      "doc": "System processing timestamp",
       "default": null
     }
   ]

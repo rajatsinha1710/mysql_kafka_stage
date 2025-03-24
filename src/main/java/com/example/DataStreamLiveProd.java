@@ -147,7 +147,7 @@ public class DataStreamLiveProd {
 
                     return (record != null && record.get("id") != null) ? record.get("id") : "null-key";
                 })
-                .process(new AsyncBatchEnrichmentProcessFunction(outputSchema))
+                .flatMap(new BatchProcessor())
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));
 
             KafkaSink<GenericRecord> kafkaSink = KafkaSink.<GenericRecord>builder()

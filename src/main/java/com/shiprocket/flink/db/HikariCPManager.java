@@ -1,30 +1,23 @@
-package com.example;
+package com.shiprocket.flink.db;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 
 public class HikariCPManager {
-    private static final Logger LOGGER = Logger.getLogger(HikariCPManager.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(HikariCPManager.class.getName());
     private static final HikariDataSource dataSource;
 
     static {
         LOGGER.info("Initializing HikariCP connection pool...");
 
         HikariConfig config = new HikariConfig();
-        config.setJdbcUrl("jdbc:mysql://slave-dr.shiprocket.in:3306/multichannel");
+        config.setJdbcUrl("jdbc:mysql://slave-dr.shiprocket.in:3306/multichannel?zeroDateTimeBehavior=convertToNull");
         config.setUsername("rajat-bfrs02971");
-        config.setPassword("RqhD91A50tZF5CA");
-        config.setMaximumPoolSize(10); // Adjust based on your expected load
-
-        // Additional logging for pool settings
-        LOGGER.info("Database Connection Configuration:");
-        LOGGER.info(" - JDBC URL: " + config.getJdbcUrl());
-        LOGGER.info(" - Username: " + config.getUsername());
-        LOGGER.info(" - Max Pool Size: " + config.getMaximumPoolSize());
-
+        config.setPassword("RqhD91A50tZF5CA"); //TODO Externalise these configs
+        config.setMaximumPoolSize(5); // Adjust based on your expected load
 
         dataSource = new HikariDataSource(config);
         LOGGER.info("HikariCP connection pool initialized successfully.");
@@ -36,18 +29,18 @@ public class HikariCPManager {
                 dataSource.close();
                 LOGGER.info("HikariCP connection pool closed.");
             } else {
-                LOGGER.warning("HikariCP connection pool was already closed.");
+                LOGGER.warn("HikariCP connection pool was already closed.");
             }
 
             // Verify connection status after closure
             try {
                 if (!dataSource.isClosed()) {
-                    LOGGER.severe("Connection pool is still open! Cleanup failed.");
+                    LOGGER.error("Connection pool is still open! Cleanup failed.");
                 } else {
                     LOGGER.info("Connection pool successfully closed.");
                 }
             } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Error checking connection pool status: ", e);
+                LOGGER.error("Error checking connection pool status: ", e);
             }
         }));
     }

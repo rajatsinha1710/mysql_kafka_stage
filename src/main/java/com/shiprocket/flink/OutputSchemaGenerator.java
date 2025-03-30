@@ -1,15 +1,18 @@
-package com.example;
+package com.shiprocket.flink;
 
+import com.shiprocket.flink.constants.FieldConstants;
+import com.shiprocket.flink.db.HikariCPManager;
 import org.apache.avro.JsonProperties;
 import org.apache.avro.LogicalTypes;
 import org.apache.avro.Schema;
 import org.apache.avro.Schema.Field;
 import java.sql.*;
 import java.util.*;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class OutputSchemaGenerator {
-  private static final Logger LOGGER = Logger.getLogger(OutputSchemaGenerator.class.getName());
+  private static final Logger LOGGER = LoggerFactory.getLogger(OutputSchemaGenerator.class.getName());
 
   // Table prefixes
   private static final Map<String, String> TABLE_PREFIXES = Map.of(
@@ -39,7 +42,7 @@ public class OutputSchemaGenerator {
     allFields.add(new Field("ts_ms_kafka", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "Kafka event timestamp", JsonProperties.NULL_VALUE));
     allFields.add(new Field("ts_ms_system", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "System processing timestamp", JsonProperties.NULL_VALUE));
 
-    Schema outputSchema = Schema.createRecord("OutputRecord", null, "com.example", false);
+    Schema outputSchema = Schema.createRecord("OutputRecord", null, "com.shiprocket.flink", false);
     outputSchema.setFields(allFields);
 
     return outputSchema;

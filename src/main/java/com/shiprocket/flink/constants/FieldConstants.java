@@ -1,4 +1,4 @@
-package com.example;
+package com.shiprocket.flink.constants;
 
 import java.util.Arrays;
 import java.util.List;
@@ -7,7 +7,7 @@ public class FieldConstants {
 
   // Shipment topic fields (Kafka)
   public static final List<String> SHIPMENT_TOPIC_FIELDS = Arrays.asList(
-      "id", "order_id", "courier", "sr_courier_id", "created_at", "company_id", "status", "awb", "updated_at", "pickup_address_id", "channel_id", "awb_assign_date", "pickup_generated_date", "return_pickup_address_id", "rto_initiated_date", "rto_delivered_date", "etd"
+      "id", "order_id", "courier", "sr_courier_id", "created_at", "company_id", "status", "awb", "updated_at", "awb_assign_date", "rto_initiated_date", "rto_delivered_date", "etd"
   );
 
   // ORDER table fields (MySQL)

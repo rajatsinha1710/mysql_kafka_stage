@@ -1,16 +1,20 @@
-package com.example;
+package com.shiprocket.flink.util;
 
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import org.apache.avro.Conversions;
 import org.apache.avro.LogicalTypes;
 import org.apache.avro.Schema;
 
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class AvroBigDecimalUtil {
-    private static final Logger LOGGER = Logger.getLogger(AvroBigDecimalUtil.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(AvroBigDecimalUtil.class.getName());
     private static final Conversions.DecimalConversion DECIMAL_CONVERSION = new Conversions.DecimalConversion();
+    private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ISO_INSTANT;
 
     // Extract precision and scale from schema safely
     public static LogicalTypes.Decimal getDecimalTypeFromSchema(Schema schema, String fieldName) {
@@ -47,7 +51,7 @@ public class AvroBigDecimalUtil {
 
     public static ByteBuffer serializeBigDecimal(BigDecimal value, Schema schema, String fieldName) {
         if (value == null) {
-            LOGGER.warning("Attempted to serialize a null BigDecimal for field: " + fieldName);
+            LOGGER.warn("Attempted to serialize a null BigDecimal for field: " + fieldName);
             return null;
         }
         LogicalTypes.Decimal decimalType = getDecimalTypeFromSchema(schema, fieldName);
@@ -56,7 +60,7 @@ public class AvroBigDecimalUtil {
 
     public static BigDecimal deserializeBigDecimal(ByteBuffer bytes, Schema schema, String fieldName) {
         if (bytes == null) {
-            LOGGER.warning("Attempted to deserialize a null ByteBuffer for field: " + fieldName);
+            LOGGER.warn("Attempted to deserialize a null ByteBuffer for field: " + fieldName);
             return null;
         }
         LogicalTypes.Decimal decimalType = getDecimalTypeFromSchema(schema, fieldName);
@@ -76,6 +80,8 @@ public class AvroBigDecimalUtil {
             return null;
         }
 
+//        LOGGER.info("{} , {}, {}", key, value, value.getClass().getName());
+
         if (value instanceof Boolean) {
             return (boolean) value ? 1 : 0;
         } else if (value instanceof BigDecimal) {
@@ -85,22 +91,21 @@ public class AvroBigDecimalUtil {
         } else if (value instanceof String) {
             return value;
         } else if (value instanceof java.sql.Timestamp) {
-            Schema fieldSchema = outputSchema.getField(key).schema();
-            Schema actualSchema = fieldSchema.getType() == Schema.Type.UNION
-                ? fieldSchema.getTypes().stream().filter(s -> s.getType() != Schema.Type.NULL).findFirst().orElse(null)
-                : fieldSchema;
 
-            if (actualSchema != null && actualSchema.getType() == Schema.Type.STRING) {
-                return ((java.sql.Timestamp) value).toInstant().toString(); // ISO-8601 string
-            } else if (actualSchema != null && actualSchema.getType() == Schema.Type.LONG) {
-                return ((java.sql.Timestamp) value).getTime(); // epoch millis
-            } else {
-                LOGGER.warning("Unexpected schema type for timestamp field '" + key + "', defaulting to string");
-                return ((java.sql.Timestamp) value).toInstant().toString();
-            }
+                // Convert TIMESTAMP to ISO-8601 string with time zone
+            return ISO_FORMATTER.format(((java.sql.Timestamp) value).toInstant());
+
+
+        } else if (value instanceof java.time.LocalDateTime) {
+            // Handle DATETIME fields: Convert to Long (epoch milliseconds)
+            // Convert LocalDateTime to epoch milliseconds
+            return ((java.time.LocalDateTime) value)
+                .atZone(ZoneId.systemDefault()) // Convert to ZonedDateTime
+                .toInstant() // Convert to Instant
+                .toEpochMilli(); // Convert to epoch milliseconds
         } else {
-            // fallback
-            return value.toString(); // safest fallback for unknown types
+            // For unknown types, just return the value as it is
+            return value;
         }
     }
 }

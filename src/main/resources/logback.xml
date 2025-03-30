@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<configuration>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <charset>utf-8</charset>
+      <Pattern>[%p] [%X{BATCH-ID}] %d{yyyy-MM-dd_HH:mm:ss.SSS} %c %m%n</Pattern>
+    </encoder>
+  </appender>
+
+
+  <logger name="org.apache.kafka" level="warn"/>
+  <logger name="org.apache.flink" level="warn"/>
+
+  <root level="info">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

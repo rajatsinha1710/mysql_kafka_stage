@@ -73,7 +73,10 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
         List<GenericRecord> enrichedBatch = enrichBatch(batchBuffer);
         LOGGER.info("Enriched records: {}. Time taken: {} ms", enrichedBatch.size() ,(System.currentTimeMillis()
                 - enrichmentStart));
+
+        long currentTimeK = System.currentTimeMillis();
         for (GenericRecord enrichedRecord : enrichedBatch) {
+          enrichedRecord.put("merged_topic_ts_ms", currentTimeK);
           out.collect(enrichedRecord);
         }
 

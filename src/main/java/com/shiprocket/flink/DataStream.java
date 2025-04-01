@@ -102,12 +102,12 @@ public class DataStream {
                 .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
                 .build();
 
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> finalStream = enrichedStream.map(record -> {
-                record.put("merged_topic_ts_ms", System.currentTimeMillis());
-                return record;
-            }).returns(new GenericRecordAvroTypeInfo(outputSchema));
+//            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> finalStream = enrichedStream.map(record -> {
+//                record.put("merged_topic_ts_ms", System.currentTimeMillis());
+//                return record;
+//            }).returns(new GenericRecordAvroTypeInfo(outputSchema));
 
-            finalStream.sinkTo(kafkaSink);
+            enrichedStream.sinkTo(kafkaSink);
             LOGGER.info("Kafka sink initialized for Topic: " + outputTopic);
 
             env.execute("Flink Kafka Avro Consumer with MySQL Query Integration");

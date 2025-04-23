@@ -22,32 +22,6 @@ public class MysqlQueryUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(MysqlQueryUtil.class.getName());
     private static final DataSource dataSource = HikariCPManager.getDataSource();
 
-    private static final Set<String> DATE_FIELDS = Set.of(
-        "s_created_at",
-        "s_updated_at",
-        "s_awb_assign_date",
-        "s_rto_initiated_date",
-        "s_rto_delivered_date",
-        "s_etd"
-        // Add other date fields as needed
-    );
-
-    public static Date handleField(ResultSet resultSet, String columnName) throws SQLException {
-        // Check if the column name is in the list of date fields
-        if (DATE_FIELDS.contains(columnName)) {
-            Date dateValue = resultSet.getDate(columnName);
-
-            // Check if the date is invalid (e.g., '0000-00-00') and set it to null
-            if (dateValue != null && dateValue.equals(Date.valueOf("0000-00-00"))) {
-                return null;  // Return null if the date is invalid
-            }
-
-            return dateValue;  // Otherwise, return the valid date
-        }
-
-        // If the column is not a date field, just return null (or handle other types)
-        return resultSet.getDate(columnName);
-    }
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
     public static Map<Long, Map<String, Object>> queryForBatchEnrichment(List<Long> shipmentIds)

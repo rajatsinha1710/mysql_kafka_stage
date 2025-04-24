@@ -61,8 +61,8 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
   public void flatMap(GenericRecord record, Collector<GenericRecord> out) throws Exception {
     long currentTime = System.currentTimeMillis();
     batchBuffer.add(record);
-
-    if (batchBuffer.size() >= BATCH_SIZE_LIMIT || (currentTime - batchStartTime) >= TIMEOUT_LIMIT_MS) {
+    LOGGER.info("adding record: {},{},{}", record, System.currentTimeMillis(), batchStartTime);
+    if (batchBuffer.size() >= BATCH_SIZE_LIMIT || ((System.currentTimeMillis() - batchStartTime) >= TIMEOUT_LIMIT_MS)) {
       long batchProcessingStart = System.currentTimeMillis();
       MDC.put("BATCH-ID", UUID.randomUUID().toString());
 

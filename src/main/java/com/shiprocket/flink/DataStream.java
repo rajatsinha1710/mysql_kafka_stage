@@ -4,14 +4,20 @@ import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.Properties;
 import javax.annotation.Nullable;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.flink.api.common.eventtime.SerializableTimestampAssigner;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ExternalizedCheckpointRetention;
 import org.apache.flink.configuration.PipelineOptions;
+import org.apache.flink.configuration.RestOptions;
+import org.apache.flink.configuration.RestartStrategyOptions;
+import org.apache.flink.configuration.StateBackendOptions;
 import org.apache.flink.connector.base.DeliveryGuarantee;
 import org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema;
 import org.apache.flink.connector.kafka.sink.KafkaSink;
@@ -20,6 +26,8 @@ import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsIni
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroDeserializationSchema;
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroSerializationSchema;
 import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
+import org.apache.flink.streaming.api.CheckpointingMode;
+import org.apache.flink.streaming.api.environment.ExecutionCheckpointingOptions;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import org.slf4j.Logger;
@@ -40,9 +48,35 @@ public class DataStream {
             LOGGER.info("\n=================== Starting Flink Job ===================");
             Configuration config = new Configuration();
             config.set(PipelineOptions.FORCE_AVRO, Boolean.TRUE);
+            config.setString(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
 
-            StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironment(config);
+//            // ——— Checkpointing ——————————————————————————————————————
+//            // 1. Trigger every 60s, exactly-once
+//            config.set(ExecutionCheckpointingOptions.CHECKPOINTING_INTERVAL, Duration.ofSeconds(60));
+//            config.set(ExecutionCheckpointingOptions.CHECKPOINTING_MODE, CheckpointingMode.EXACTLY_ONCE);
+//
+//            // 2. Retain externalized checkpoints on cancellation
+//            config.set(ExecutionCheckpointingOptions.EXTERNALIZED_CHECKPOINT_RETENTION,
+//                ExternalizedCheckpointRetention.RETAIN_ON_CANCELLATION);
+//
+//            // 3. Use the new “filesystem” storage for both state and checkpoints
+//            config.set(CheckpointingOptions.STATE_BACKEND, StateBackendOptions.STATE_BACKEND.defaultValue()); // e.g. "hashmap"
+//            config.set(CheckpointingOptions.CHECKPOINT_STORAGE, "filesystem");
+//            config.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, "file:///tmp/flink-checkpoints");
+//            // ————————————————————————————————————————————————————————
+//
+//            // ——— Restart Strategy ————————————————————————————————————
+//            // Fixed-delay: 3 attempts, 10s apart
+//            config.set(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
+//            config.set(RestartStrategyOptions.RESTART_STRATEGY_FIXED_DELAY_ATTEMPTS, 3);
+//            config.set(RestartStrategyOptions.RESTART_STRATEGY_FIXED_DELAY_DELAY, Duration.ofSeconds(10));
+//            // ————————————————————————————————————————————————————————
+
+
+            StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironmentWithWebUI(config);
             //env.setParallelism(1); //TODO
+
+//            env.setDefaultSavepointDirectory()
 
             Class<?> unmodColl = Class.forName("java.util.Collections$UnmodifiableCollection");
             env.getConfig().addDefaultKryoSerializer(unmodColl, UnmodifiableCollectionsSerializer.class);
@@ -51,8 +85,8 @@ public class DataStream {
 
             String bootstrapServers = properties.getProperty("bootstrap.servers");
             String schemaRegistryUrl = properties.getProperty("schema.registry.url");
-            String inputTopic = "source_multichannel_avro.multichannel.shipments"; //todo externalize
-            String outputTopic = "merged_stream_V2"; //todo externalize
+            String inputTopic = "test_merged_offset"; //todo externalize
+            String outputTopic = "merged_stream_V3"; //todo externalize
             String groupId = properties.getProperty("group.id");
 
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);

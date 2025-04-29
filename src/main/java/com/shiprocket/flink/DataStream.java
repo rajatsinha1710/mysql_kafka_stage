@@ -30,6 +30,7 @@ import org.apache.flink.streaming.api.CheckpointingMode;
 import org.apache.flink.streaming.api.environment.ExecutionCheckpointingOptions;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
+import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,7 +49,7 @@ public class DataStream {
             LOGGER.info("\n=================== Starting Flink Job ===================");
             Configuration config = new Configuration();
             config.set(PipelineOptions.FORCE_AVRO, Boolean.TRUE);
-            config.setString(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
+//            config.setString(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
 
 //            // ——— Checkpointing ——————————————————————————————————————
 //            // 1. Trigger every 60s, exactly-once
@@ -73,10 +74,9 @@ public class DataStream {
 //            // ————————————————————————————————————————————————————————
 
 
-            StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironmentWithWebUI(config);
+            StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironment(config);
             //env.setParallelism(1); //TODO
 
-//            env.setDefaultSavepointDirectory()
 
             Class<?> unmodColl = Class.forName("java.util.Collections$UnmodifiableCollection");
             env.getConfig().addDefaultKryoSerializer(unmodColl, UnmodifiableCollectionsSerializer.class);
@@ -97,7 +97,10 @@ public class DataStream {
                 .setBootstrapServers(bootstrapServers)
                 .setTopics(inputTopic)
                 .setGroupId(groupId)
-                .setStartingOffsets(OffsetsInitializer.earliest())
+//                .setStartingOffsets(OffsetsInitializer.earliest())
+                .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
+                .setProperty("enable.auto.commit","true")
+                .setProperty("auto.commit.interval.ms", "5000")
                 .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(inputSchema, schemaRegistryUrl))
                 .build();
 

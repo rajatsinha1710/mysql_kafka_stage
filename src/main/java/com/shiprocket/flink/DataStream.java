@@ -49,32 +49,9 @@ public class DataStream {
             LOGGER.info("\n=================== Starting Flink Job ===================");
             Configuration config = new Configuration();
             config.set(PipelineOptions.FORCE_AVRO, Boolean.TRUE);
-//            config.setString(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
+            config.setString(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
 
-//            // ——— Checkpointing ——————————————————————————————————————
-//            // 1. Trigger every 60s, exactly-once
-//            config.set(ExecutionCheckpointingOptions.CHECKPOINTING_INTERVAL, Duration.ofSeconds(60));
-//            config.set(ExecutionCheckpointingOptions.CHECKPOINTING_MODE, CheckpointingMode.EXACTLY_ONCE);
-//
-//            // 2. Retain externalized checkpoints on cancellation
-//            config.set(ExecutionCheckpointingOptions.EXTERNALIZED_CHECKPOINT_RETENTION,
-//                ExternalizedCheckpointRetention.RETAIN_ON_CANCELLATION);
-//
-//            // 3. Use the new “filesystem” storage for both state and checkpoints
-//            config.set(CheckpointingOptions.STATE_BACKEND, StateBackendOptions.STATE_BACKEND.defaultValue()); // e.g. "hashmap"
-//            config.set(CheckpointingOptions.CHECKPOINT_STORAGE, "filesystem");
-//            config.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, "file:///tmp/flink-checkpoints");
-//            // ————————————————————————————————————————————————————————
-//
-//            // ——— Restart Strategy ————————————————————————————————————
-//            // Fixed-delay: 3 attempts, 10s apart
-//            config.set(RestartStrategyOptions.RESTART_STRATEGY, "fixed-delay");
-//            config.set(RestartStrategyOptions.RESTART_STRATEGY_FIXED_DELAY_ATTEMPTS, 3);
-//            config.set(RestartStrategyOptions.RESTART_STRATEGY_FIXED_DELAY_DELAY, Duration.ofSeconds(10));
-//            // ————————————————————————————————————————————————————————
-
-
-            StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironment(config);
+            StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironmentWithWebUI(config);
             //env.setParallelism(1); //TODO
 
 

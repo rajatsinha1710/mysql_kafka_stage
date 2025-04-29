@@ -14,10 +14,21 @@ public class HikariCPManager {
         LOGGER.info("Initializing HikariCP connection pool...");
 
         HikariConfig config = new HikariConfig();
-        config.setJdbcUrl("jdbc:mysql://slave-dr.shiprocket.in:3306/multichannel?zeroDateTimeBehavior=convertToNull");
+        config.setJdbcUrl("jdbc:mysql://localhost:3307/multichannel?zeroDateTimeBehavior=convertToNull");
         config.setUsername("rajat-bfrs02971");
         config.setPassword("RqhD91A50tZF5CA"); //TODO Externalise these configs
         config.setMaximumPoolSize(5); // Adjust based on your expected load
+
+        // retire connections after 9 minutes (server wait_timeout is ~10m)
+        config.setMaxLifetime(9 * 60_000L);
+        // evict connections unused for more than 5 minutes
+        config.setIdleTimeout(5 * 60_000L);
+        // send a simple keep-alive every 5 minutes (optional)
+        config.setKeepaliveTime(5 * 60_000L);
+
+        // Validation settings
+        config.setConnectionTestQuery("SELECT 1");
+        config.setValidationTimeout(3_000L);
 
         dataSource = new HikariDataSource(config);
         LOGGER.info("HikariCP connection pool initialized successfully.");

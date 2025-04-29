@@ -70,7 +70,8 @@ public class MysqlQueryUtil {
             + "    left join orders on orders.id = shipments.order_id\n"
             + "    left join awbs on awbs.shipment_id = shipments.id and awbs.awb_code=shipments.awb\n"
             + "    left join awb_rates on awb_rates.awb_id = awbs.id \n"
-            + "    where shipments.id in (" + placeholders + ")";
+            + "    where shipments.created_at >= CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30') - INTERVAL 7 DAY  \n"
+            + "    and shipments.id in (" + placeholders + ")";
 
         LOGGER.info("Querying DB for " + shipmentIds.size() + " shipments");
 

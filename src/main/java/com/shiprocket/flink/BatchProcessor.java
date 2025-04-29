@@ -39,8 +39,8 @@ import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord> {
   private static final Logger LOGGER = LoggerFactory.getLogger(BatchProcessor.class.getName());
 
-  private static final int BATCH_SIZE_LIMIT = 1000;
-  private static final long TIMEOUT_LIMIT_MS = 2000;
+  private static final int BATCH_SIZE_LIMIT = 1;
+  private static final long TIMEOUT_LIMIT_MS = 20;
 
   private long batchStartTime;
   private long batchNumber = 0;
@@ -136,14 +136,11 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       GenericRecord kafkaRecord = shipmentIdToRecord.get(shipmentId);
       String operation = kafkaRecord.get("op").toString();
       Long tsMsKafka = (Long) kafkaRecord.get("ts_ms");
-//      String parentTable = "shipments";
-//      Long tsMsSystem = System.currentTimeMillis();
 
       Map<String, Object> finalJson = new HashMap<>(dbRecord);
       finalJson.put("op", operation);
       finalJson.put("ts_ms_kafka", tsMsKafka);
-//      finalJson.put("source", parentTable);
-//      finalJson.put("ts_ms_system", tsMsSystem);
+
 
       // Handle Avro-specific conversions (BigDecimal, etc.)
       finalJson.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));

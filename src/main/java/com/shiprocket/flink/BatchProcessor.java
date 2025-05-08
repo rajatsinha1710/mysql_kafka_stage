@@ -1,17 +1,14 @@
 package com.shiprocket.flink;
 
-import com.shiprocket.flink.constants.FieldConstants;
 import com.shiprocket.flink.util.AvroBigDecimalUtil;
 import com.shiprocket.flink.util.MysqlQueryUtil;
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,7 +16,6 @@ import org.slf4j.LoggerFactory;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
-import org.apache.avro.util.Utf8;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.flink.api.common.functions.RichFlatMapFunction;
 import org.apache.flink.api.common.state.ListState;
@@ -28,9 +24,6 @@ import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.util.Collector;
 
-import java.math.BigDecimal;
-import java.util.stream.Collectors;
-import java.io.IOException;
 import org.slf4j.MDC;
 
 import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
@@ -39,8 +32,8 @@ import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord> {
   private static final Logger LOGGER = LoggerFactory.getLogger(BatchProcessor.class.getName());
 
-  private static final int BATCH_SIZE_LIMIT = 1;
-  private static final long TIMEOUT_LIMIT_MS = 20;
+  private static final int BATCH_SIZE_LIMIT = 1000;
+  private static final long TIMEOUT_LIMIT_MS = 2000;
 
   private long batchStartTime;
   private long batchNumber = 0;
@@ -105,9 +98,11 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
     // Maintain a map of shipment ID to Kafka GenericRecord
     Map<Long, GenericRecord> shipmentIdToRecord = new HashMap<>();
-    List<Long> shipmentIds = new ArrayList<>();
 
-    // Extract shipment IDs from batch and populate shipmentIdToRecord
+    Set<Long> enrichmentShipmentIds = new HashSet<>();
+    Set<Long> deletedShipmentIds = new HashSet<>();
+
+    // Classify records into delete and non-delete
     for (GenericRecord record : batch) {
       String operation = record.get("op").toString();
       GenericRecord valueRecord = "d".equals(operation) ?
@@ -115,21 +110,38 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
       if (valueRecord == null) continue;
 
-      // get all shipment ids from batch
       Long shipmentId = (Long) valueRecord.get("id");
-      shipmentIds.add(shipmentId);
-      shipmentIdToRecord.put(shipmentId, record);
+      if (shipmentId == null) continue;
+
+      if ("d".equals(operation) ) {
+        deletedShipmentIds.add(shipmentId);
+      } else{
+        enrichmentShipmentIds.add(shipmentId);
+        shipmentIdToRecord.put(shipmentId, record);
+      }
     }
 
-    LOGGER.info("Shipment Ids in batch = " + shipmentIds);
+    enrichmentShipmentIds.removeAll(deletedShipmentIds);
+
+    LOGGER.warn("Shipment Ids (with duplicates) in batch size {}. Unique Deleted Ids: {}, Enrichment Ids: {}", batch.size(), deletedShipmentIds, enrichmentShipmentIds);
 
     // Single DB call passing all shipment IDs --- Removed From the Loop
-    //TODO DB Call Retries to be added
-    Map<Long, Map<String, Object>> dbResults = MysqlQueryUtil.queryForBatchEnrichment(shipmentIds);
+    Map<Long, Map<String, Object>> dbResults = MysqlQueryUtil.queryForBatchEnrichment(enrichmentShipmentIds);
 
     long processStartTime = System.currentTimeMillis();
-    // Form outputRecord for each shipment ID by merging DB and Kafka values
-    for (Long shipmentId : shipmentIds) {
+
+    addEnrichShipments(enrichmentShipmentIds, dbResults, shipmentIdToRecord, outputSchema, enrichedBatch);
+
+    addDeletedRecords(batch, deletedShipmentIds, outputSchema, enrichedBatch);
+
+    LOGGER.info("Time taken to Generate Avro Fields: {}", System.currentTimeMillis() - processStartTime);
+
+    return enrichedBatch;
+  }
+
+  private static void addEnrichShipments(Set<Long> enrichmentShipmentIds, Map<Long, Map<String, Object>> dbResults,
+      Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema, List<GenericRecord> enrichedBatch) {
+    for (Long shipmentId : enrichmentShipmentIds) {
       Map<String, Object> dbRecord = dbResults.get(shipmentId);
       if (dbRecord == null) continue; // skip if DB has no record
 
@@ -141,7 +153,6 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       finalJson.put("op", operation);
       finalJson.put("ts_ms_kafka", tsMsKafka);
 
-
       // Handle Avro-specific conversions (BigDecimal, etc.)
       finalJson.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));
 
@@ -152,10 +163,32 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
       enrichedBatch.add(enrichedRecord);
     }
-    LOGGER.info("Time taken to Generate Avro Fields: {}", System.currentTimeMillis() - processStartTime);
-
-    return enrichedBatch;
   }
 
+  private static void addDeletedRecords(List<GenericRecord> batch, Set<Long> deleteOnlyShipmentIds, Schema outputSchema,
+      List<GenericRecord> enrichedBatch) {
+    // Handle delete-only records (no DB call)
+    for (Long shipmentId : deleteOnlyShipmentIds) {
+      GenericRecord kafkaRecord = batch.stream()
+          .filter(rec -> {
+            GenericRecord valueRecord = (GenericRecord) rec.get("before");
+            if (valueRecord == null) return false;
+            Long id = (Long) valueRecord.get("id");
+            return id != null && id.equals(shipmentId);
+          })
+          .findFirst()
+          .orElse(null);
 
+      if (kafkaRecord == null) continue;
+
+      Long tsMsKafka = (Long) kafkaRecord.get("ts_ms");
+
+      GenericRecord deleteRecord = new GenericData.Record(outputSchema);
+      deleteRecord.put("s_id", shipmentId);
+      deleteRecord.put("op", "d");
+      deleteRecord.put("ts_ms_kafka", tsMsKafka);
+
+      enrichedBatch.add(deleteRecord);
+    }
+  }
 }

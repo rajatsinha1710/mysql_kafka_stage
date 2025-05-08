@@ -1,6 +1,7 @@
 package com.shiprocket.flink;
 
 import com.shiprocket.flink.util.DynamicConfluentTopicSerializationSchema;
+import com.shiprocket.flink.util.StreamFilterUtils;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
@@ -57,7 +58,6 @@ public class DataStream {
             StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironmentWithWebUI(config);
             //env.setParallelism(1); //TODO
 
-
             Class<?> unmodColl = Class.forName("java.util.Collections$UnmodifiableCollection");
             env.getConfig().addDefaultKryoSerializer(unmodColl, UnmodifiableCollectionsSerializer.class);
 
@@ -65,9 +65,12 @@ public class DataStream {
 
             String bootstrapServers = properties.getProperty("bootstrap.servers");
             String schemaRegistryUrl = properties.getProperty("schema.registry.url");
-            String inputTopic = "test_merged_offset"; //todo externalize
-            String outputTopic_1 = "merged_D0_D3_Online"; //todo externalize
-            String outputTopic_2 = "merged_D4_D7_Offline";
+            String inputTopic = "source_multichannel_avro.multichannel.shipments"; //todo externalize
+            String outputTopic_1 = "merged_stream_V2"; //todo externalize
+            String outputTopic_2 = "kafka_topic_D3_D7_OFFLINE";
+            String outputTopic_3 = "kafka_topic_D8_D15_OFFLINE";
+            String outputTopic_4 = "kafka_topic_D16_D30_OFFLINE";
+
             String groupId = properties.getProperty("group.id");
 
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);
@@ -78,7 +81,8 @@ public class DataStream {
                 .setBootstrapServers(bootstrapServers)
                 .setTopics(inputTopic)
                 .setGroupId(groupId)
-                .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
+                .setStartingOffsets(OffsetsInitializer.earliest())
+//                .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
                 .setProperty("enable.auto.commit","true")
                 .setProperty("auto.commit.interval.ms", "5000")
                 .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(inputSchema, schemaRegistryUrl))
@@ -95,7 +99,7 @@ public class DataStream {
 
             Schema outputSchema = getOutputSchema();
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = stream
-                .filter(value -> value.get("op") != null)
+                .filter(StreamFilterUtils::isValidRecentRecord)
                 .keyBy(value -> {//TODO Cross check need
                     String operation = value.get("op").toString();
                     GenericRecord record = "d".equals(operation) ? (GenericRecord) value.get("before") : (GenericRecord) value.get("after");
@@ -104,54 +108,6 @@ public class DataStream {
                 .flatMap(new BatchProcessor()).setParallelism(1)
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));
 
-            // compute “now” in IST
-            ZonedDateTime nowIst = ZonedDateTime.now(IST_ZONE);
-
-            // subtract days in IST, then convert to UTC‐epoch ms
-            long cutoffD3 = nowIst
-                .minusDays(3)
-                .toInstant()
-                .toEpochMilli();
-
-            long cutoffD7 = nowIst
-                .minusDays(7)
-                .toInstant()
-                .toEpochMilli();
-
-            //Creating two sub-streams for created_at filtering
-            // D0–D3 (last 3 days IST)
-//            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> streamD0D3 = enrichedStream
-//                .filter(rec -> {
-//                    Object raw = rec.get("s_created_at");
-//                    if (!(raw instanceof Utf8)) return false;
-//                    try {
-//                        String dateStr = raw.toString();
-//                        LocalDateTime ldt = LocalDateTime.parse(dateStr, HUMAN_FORMATTER);
-//                        long ts = ldt.atZone(IST_ZONE).toInstant().toEpochMilli();
-//                        return ts >= cutoffD3;
-//                    } catch (DateTimeParseException e) {
-//                        return false;
-//                    }
-//                })
-//                .returns(new GenericRecordAvroTypeInfo(outputSchema));
-//
-//
-//            // D4–D7 (days 4–7 IST)
-//            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> streamD4D7 = enrichedStream
-//                .filter(rec -> {
-//                    Object raw = rec.get("s_created_at");
-//                    if (!(raw instanceof Utf8)) return false;
-//                    try {
-//                        String dateStr = raw.toString();
-//                        LocalDateTime ldt = LocalDateTime.parse(dateStr, HUMAN_FORMATTER);
-//                        long ts = ldt.atZone(IST_ZONE).toInstant().toEpochMilli();
-//                        return ts < cutoffD3 && ts >= cutoffD7;
-//                    } catch (DateTimeParseException e) {
-//                        return false;
-//                    }
-//                })
-//                .returns(new GenericRecordAvroTypeInfo(outputSchema));
-
             // Dynamic single filtering
             KafkaSink<GenericRecord> mainSink = KafkaSink.<GenericRecord>builder()
                 .setBootstrapServers(bootstrapServers)
@@ -159,52 +115,24 @@ public class DataStream {
                     new DynamicConfluentTopicSerializationSchema(
                         outputTopic_1,
                         outputTopic_2,
+                        outputTopic_3,
+                        outputTopic_4,
                         ConfluentRegistryAvroSerializationSchema.forGeneric(
                             outputTopic_1 + "-value", outputSchema, schemaRegistryUrl
                         ),
                         ConfluentRegistryAvroSerializationSchema.forGeneric(
                             outputTopic_2 + "-value", outputSchema, schemaRegistryUrl
+                        ),
+                        ConfluentRegistryAvroSerializationSchema.forGeneric(
+                            outputTopic_3 + "-value", outputSchema, schemaRegistryUrl
+                        ),
+                        ConfluentRegistryAvroSerializationSchema.forGeneric(
+                            outputTopic_4 + "-value", outputSchema, schemaRegistryUrl
                         )
                     )
                 )
                 .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
                 .build();
-//
-//            //sink  for D0 - D3
-//            KafkaSink<GenericRecord> sinkD0D3 = KafkaSink.<GenericRecord>builder()
-//                .setBootstrapServers(bootstrapServers)
-//                .setRecordSerializer(
-//                    KafkaRecordSerializationSchema.builder()
-//                        .setTopic(outputTopic_1)
-//                        .setValueSerializationSchema(
-//                            ConfluentRegistryAvroSerializationSchema.forGeneric(
-//                                outputTopic_1 + "-value", outputSchema, schemaRegistryUrl
-//                            )
-//                        )
-//                        .build()
-//                )
-//                .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
-//                .build();
-//
-//            //sink for D4 - D7
-//            KafkaSink<GenericRecord> sinkD4D7 = KafkaSink.<GenericRecord>builder()
-//                .setBootstrapServers(bootstrapServers)
-//                .setRecordSerializer(
-//                    KafkaRecordSerializationSchema.builder()
-//                        .setTopic(outputTopic_2)
-//                        .setValueSerializationSchema(
-//                            ConfluentRegistryAvroSerializationSchema.forGeneric(
-//                                outputTopic_2 + "-value", outputSchema, schemaRegistryUrl
-//                            )
-//                        )
-//                        .build()
-//                )
-//                .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
-//                .build();
-
-//            streamD0D3.sinkTo(sinkD0D3);
-//
-//            streamD4D7.sinkTo(sinkD4D7);
 
             enrichedStream.sinkTo(mainSink);
 

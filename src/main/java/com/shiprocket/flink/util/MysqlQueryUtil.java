@@ -22,9 +22,8 @@ public class MysqlQueryUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(MysqlQueryUtil.class.getName());
     private static final DataSource dataSource = HikariCPManager.getDataSource();
 
-
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
-    public static Map<Long, Map<String, Object>> queryForBatchEnrichment(List<Long> shipmentIds)
+    public static Map<Long, Map<String, Object>> queryForBatchEnrichment(Set<Long> shipmentIds)
         throws SQLException {
         Map<Long, Map<String, Object>> results = new HashMap<>();
 
@@ -70,7 +69,7 @@ public class MysqlQueryUtil {
             + "    left join orders on orders.id = shipments.order_id\n"
             + "    left join awbs on awbs.shipment_id = shipments.id and awbs.awb_code=shipments.awb\n"
             + "    left join awb_rates on awb_rates.awb_id = awbs.id \n"
-            + "    where shipments.created_at >= CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30') - INTERVAL 7 DAY  \n"
+            + "    where shipments.created_at >= CONVERT_TZ(NOW(), '+00:00', '+05:30') - INTERVAL 30 DAY  \n"
             + "    and shipments.id in (" + placeholders + ")";
 
         LOGGER.info("Querying DB for " + shipmentIds.size() + " shipments");
@@ -97,6 +96,14 @@ public class MysqlQueryUtil {
                     row.put(rsmd.getColumnLabel(i), rs.getObject(i));
                 }
                 results.put(shipmentId, row);
+            }
+            Set<Long> foundIds = results.keySet();
+            List<Long> missingIds = shipmentIds.stream()
+                .filter(id -> !foundIds.contains(id))
+                .collect(Collectors.toList());
+
+            if (!missingIds.isEmpty()) {
+                LOGGER.warn("No data found in DB for few shipment IDs. Total Ids queried: {}. Missing Ids: {}, Missing: {}, enrichment_shipment: {}", shipmentIds.size(), missingIds.size(), missingIds, shipmentIds);
             }
         }
         LOGGER.info("Time Taken to Process DB call {} ms", System.currentTimeMillis() - startTime);

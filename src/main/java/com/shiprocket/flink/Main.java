@@ -3,6 +3,8 @@ package com.shiprocket.flink;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.shiprocket.flink.stream.DataStream;
+
 
 public class Main {
   private static final Logger logger = LoggerFactory.getLogger(Main.class);

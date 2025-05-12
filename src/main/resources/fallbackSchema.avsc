@@ -1,0 +1,39 @@
+{
+  "type": "record",
+  "name": "FallbackRecord",
+  "namespace": "com.shiprocket.flink",
+  "fields": [
+    {
+      "name": "before",
+      "type": ["null", {
+        "type": "record",
+        "name": "Value",
+        "fields": [
+          {"name": "id", "type": ["null", "long"], "default": null},
+          {"name": "created_at", "type": ["null", "string"], "default": null}
+        ]
+      }],
+      "default": null
+    },
+    {
+      "name": "after",
+      "type": ["null", "Value"],
+      "default": null
+    },
+    {
+      "name": "op",
+      "type": ["null", "string"],
+      "default": null
+    },
+    {
+      "name": "flag",
+      "type": ["null", "string"],
+      "default": null
+    },
+    {
+      "name": "ts_ms",
+      "type": ["null", "long"],
+      "default": null
+    }
+  ]
+}

@@ -14,8 +14,6 @@ import org.slf4j.LoggerFactory;
 public class AvroBigDecimalUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(AvroBigDecimalUtil.class.getName());
     private static final Conversions.DecimalConversion DECIMAL_CONVERSION = new Conversions.DecimalConversion();
-//    private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ISO_INSTANT;
-
     private static final DateTimeFormatter HUMAN_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     // Extract precision and scale from schema safely
@@ -82,7 +80,7 @@ public class AvroBigDecimalUtil {
             return null;
         }
 
-        //LOGGER.info("{} , {}, {}", key, value, value.getClass().getName());
+        LOGGER.debug("{} , {}, {}", key, value, value.getClass().getName());
 
         if (value instanceof Boolean) {
             return (boolean) value ? 1 : 0;
@@ -93,23 +91,15 @@ public class AvroBigDecimalUtil {
         } else if (value instanceof String) {
             return value;
         } else if (value instanceof java.sql.Timestamp) {
-
-//                // Convert TIMESTAMP to ISO-8601 string with time zone
-//            return ISO_FORMATTER.format(((java.sql.Timestamp) value).toInstant());
             return ((java.sql.Timestamp) value).toInstant()
                 .atZone(ZoneId.systemDefault())
                 .format(HUMAN_FORMATTER);
 
         } else if (value instanceof java.time.LocalDateTime) {
-            // Handle DATETIME fields: Convert to Long (epoch milliseconds)
-            // Convert LocalDateTime to epoch milliseconds
             return ((java.time.LocalDateTime) value)
-                .atZone(ZoneId.systemDefault()) // Convert to ZonedDateTime
-                .toInstant() // Convert to Instant
-                .toEpochMilli(); // Convert to epoch milliseconds
-//            return ((java.time.LocalDateTime) value)
-//                .atZone(ZoneId.systemDefault())
-//                .format(HUMAN_FORMATTER);
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli();
         } else {
             // For unknown types, just return the value as it is
             return value;

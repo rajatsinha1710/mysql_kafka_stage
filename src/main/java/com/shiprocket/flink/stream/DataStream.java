@@ -1,28 +1,21 @@
-package com.shiprocket.flink;
+package com.shiprocket.flink.stream;
 
-import com.shiprocket.flink.util.DynamicConfluentTopicSerializationSchema;
-import com.shiprocket.flink.util.StreamFilterUtils;
+import com.shiprocket.flink.processor.BatchProcessor;
+import com.shiprocket.flink.util.CustomTopicSerializer;
+import com.shiprocket.flink.util.StreamUtils;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Properties;
 import javax.annotation.Nullable;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
-import org.apache.avro.util.Utf8;
-import org.apache.flink.api.common.eventtime.SerializableTimestampAssigner;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.configuration.PipelineOptions;
 import org.apache.flink.configuration.RestOptions;
 import org.apache.flink.connector.base.DeliveryGuarantee;
-import org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema;
 import org.apache.flink.connector.kafka.sink.KafkaSink;
 import org.apache.flink.connector.kafka.source.KafkaSource;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
@@ -32,6 +25,7 @@ import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
+import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,8 +35,6 @@ import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 public class DataStream {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DataStream.class.getName());
-    private static final DateTimeFormatter HUMAN_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
 
 
 
@@ -53,82 +45,76 @@ public class DataStream {
             LOGGER.info("\n=================== Starting Flink Job ===================");
             Configuration config = new Configuration();
             config.set(PipelineOptions.FORCE_AVRO, Boolean.TRUE);
-            config.setString(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
+            config.set(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
 
             StreamExecutionEnvironment env = StreamExecutionEnvironment.createLocalEnvironmentWithWebUI(config);
-            //env.setParallelism(1); //TODO
+            //env.setParallelism(1); // Currently not used due to 1 partition
 
             Class<?> unmodColl = Class.forName("java.util.Collections$UnmodifiableCollection");
             env.getConfig().addDefaultKryoSerializer(unmodColl, UnmodifiableCollectionsSerializer.class);
 
             Properties properties = loadProperties();
 
+            if (properties == null) {
+                throw new IllegalStateException("Properties could not be loaded. Please check the consumer.properties file.");
+            }
             String bootstrapServers = properties.getProperty("bootstrap.servers");
             String schemaRegistryUrl = properties.getProperty("schema.registry.url");
             String inputTopic = "source_multichannel_avro.multichannel.shipments"; //todo externalize
-            String outputTopic_1 = "merged_stream_V2"; //todo externalize
-            String outputTopic_2 = "kafka_topic_D3_D7_OFFLINE";
-            String outputTopic_3 = "kafka_topic_D8_D15_OFFLINE";
-            String outputTopic_4 = "kafka_topic_D16_D30_OFFLINE";
+            String fallbackTopic = "pinot_fallback";
+            String outputTopic_1 = "pinot_d0_d2_realtime"; //todo externalize
+            String outputTopic_2 = "pinot_d3_d7_offline";
+            String outputTopic_3 = "pinot_d8_d15_offline";
+            String outputTopic_4 = "pinot_d16_d30_offline";
 
             String groupId = properties.getProperty("group.id");
 
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);
-
-            Schema inputSchema = getSchema(schemaRegistryUrl, inputTopic);
-
-            KafkaSource<GenericRecord> source = KafkaSource.<GenericRecord>builder()
-                .setBootstrapServers(bootstrapServers)
-                .setTopics(inputTopic)
-                .setGroupId(groupId)
-                .setStartingOffsets(OffsetsInitializer.earliest())
-//                .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
-                .setProperty("enable.auto.commit","true")
-                .setProperty("auto.commit.interval.ms", "5000")
-                .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(inputSchema, schemaRegistryUrl))
-                .build();
-
-            WatermarkStrategy<GenericRecord> watermarkStrategy = WatermarkStrategy
-                .<GenericRecord>forMonotonousTimestamps()
-                .withTimestampAssigner((SerializableTimestampAssigner<GenericRecord>) (element,
-                    recordTimestamp) -> (Long) element.get("ts_ms"));
-
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord>
-                stream = env.fromSource(source, watermarkStrategy, "Kafka Source");
-            LOGGER.info("Kafka source added to stream for topic: " + inputTopic);
-
             Schema outputSchema = getOutputSchema();
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = stream
-                .filter(StreamFilterUtils::isValidRecentRecord)
-                .keyBy(value -> {//TODO Cross check need
-                    String operation = value.get("op").toString();
-                    GenericRecord record = "d".equals(operation) ? (GenericRecord) value.get("before") : (GenericRecord) value.get("after");
-                    return (record != null && record.get("id") != null) ? record.get("id") : "null-key";
-                })
-                .flatMap(new BatchProcessor()).setParallelism(1)
+            
+            // Set up primary stream 
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryStream = 
+                setupStream(env, inputTopic, schemaRegistryUrl, bootstrapServers, groupId, false);
+
+            // Set up fallback stream 
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackStream = 
+                setupStream(env, fallbackTopic, schemaRegistryUrl, bootstrapServers, groupId + "-fallback", true);
+
+            // Process primary and fallback streams separately
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = primaryStream
+                .filter(StreamUtils::isValidRecentRecord)
+                .keyBy(StreamUtils::getKeyFromRecord)
+                .flatMap(new BatchProcessor(false))
+                .setParallelism(1)
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));
 
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackEnrichedStream = fallbackStream
+                .filter(StreamUtils::isValidRecentRecord)
+                .keyBy(StreamUtils::getKeyFromRecord)
+                .flatMap(new BatchProcessor(true))
+                .setParallelism(1)
+                .returns(new GenericRecordAvroTypeInfo(outputSchema));
+
+            // Union the enriched streams after processing
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = primaryEnrichedStream
+                .union(fallbackEnrichedStream);
+
+            Schema fallbackSchema = getFallbackSchema();
             // Dynamic single filtering
             KafkaSink<GenericRecord> mainSink = KafkaSink.<GenericRecord>builder()
                 .setBootstrapServers(bootstrapServers)
                 .setRecordSerializer(
-                    new DynamicConfluentTopicSerializationSchema(
+                    new CustomTopicSerializer(
+                        fallbackTopic,
                         outputTopic_1,
                         outputTopic_2,
                         outputTopic_3,
                         outputTopic_4,
-                        ConfluentRegistryAvroSerializationSchema.forGeneric(
-                            outputTopic_1 + "-value", outputSchema, schemaRegistryUrl
-                        ),
-                        ConfluentRegistryAvroSerializationSchema.forGeneric(
-                            outputTopic_2 + "-value", outputSchema, schemaRegistryUrl
-                        ),
-                        ConfluentRegistryAvroSerializationSchema.forGeneric(
-                            outputTopic_3 + "-value", outputSchema, schemaRegistryUrl
-                        ),
-                        ConfluentRegistryAvroSerializationSchema.forGeneric(
-                            outputTopic_4 + "-value", outputSchema, schemaRegistryUrl
-                        )
+                        getSchema(fallbackTopic, fallbackSchema, schemaRegistryUrl),
+                        getSchema(outputTopic_1, outputSchema, schemaRegistryUrl),
+                        getSchema(outputTopic_2, outputSchema, schemaRegistryUrl),
+                        getSchema(outputTopic_3, outputSchema, schemaRegistryUrl),
+                        getSchema(outputTopic_4, outputSchema, schemaRegistryUrl)
                     )
                 )
                 .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
@@ -145,6 +131,44 @@ public class DataStream {
             throw e;
         } finally {
             LOGGER.info("=================== Job Ended in " + (System.currentTimeMillis() - jobStart) + " ms ===================");
+        }
+    }
+
+    private static org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> setupStream(
+            StreamExecutionEnvironment env, 
+            String topic, 
+            String schemaRegistryUrl, 
+            String bootstrapServers,
+            String groupId,
+            boolean isFallback) {
+        
+        Schema schema = isFallback ? getFallbackSchema() : getSchema(schemaRegistryUrl, topic);
+        
+        KafkaSource<GenericRecord> source = KafkaSource.<GenericRecord>builder()
+            .setBootstrapServers(bootstrapServers)
+            .setTopics(topic)
+            .setGroupId(groupId)
+            .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
+            .setProperty("enable.auto.commit", "true")
+            .setProperty("auto.commit.interval.ms", "5000")
+            .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(schema, schemaRegistryUrl))
+            .build();
+
+        return env.fromSource(source, WatermarkStrategy.noWatermarks(), "Kafka Source " + topic);
+    }
+
+    private static @NotNull ConfluentRegistryAvroSerializationSchema<GenericRecord> getSchema(
+        String topic, Schema outputSchema, String schemaRegistryUrl) {
+        return ConfluentRegistryAvroSerializationSchema.forGeneric(
+            topic + "-value", outputSchema, schemaRegistryUrl
+        );
+    }
+
+    public static Schema getFallbackSchema() {
+        try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("fallbackSchema.avsc")) {
+            return new Schema.Parser().parse(input);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to load fallback schema", e);
         }
     }
 

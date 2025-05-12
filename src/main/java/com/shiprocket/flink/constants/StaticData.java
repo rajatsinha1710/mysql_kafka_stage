@@ -1,8 +1,10 @@
 package com.shiprocket.flink.constants;
 
-import com.shiprocket.flink.DataStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.shiprocket.flink.stream.DataStream;
+
 import org.apache.avro.Schema;
 
 import static com.shiprocket.flink.util.FileUtil.readFileFromResources;
@@ -17,7 +19,7 @@ public class StaticData {
 
     if(outputSchema == null) {
       try {
-        String outputSchemaString = readFileFromResources("outputSchema1.avsc");
+        String outputSchemaString = readFileFromResources("outputSchema.avsc");
         outputSchema = new Schema.Parser().parse(outputSchemaString);
       } catch (Exception e) {
         LOGGER.error("Failed to load output Avro schema", e);

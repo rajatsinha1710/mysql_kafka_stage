@@ -2,7 +2,6 @@ package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.db.HikariCPManager;
 import java.sql.Connection;
-import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -20,11 +19,13 @@ import org.slf4j.LoggerFactory;
 public class MysqlQueryUtil {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MysqlQueryUtil.class.getName());
-    private static final DataSource dataSource = HikariCPManager.getDataSource();
+    private static final DataSource primaryDataSource = HikariCPManager.getPrimaryDataSource();
+    private static final DataSource fallbackDataSource = HikariCPManager.getFallbackDataSource();
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
-    public static Map<Long, Map<String, Object>> queryForBatchEnrichment(Set<Long> shipmentIds)
+    public static Map<Long, Map<String, Object>> queryForBatchEnrichment(Set<Long> shipmentIds, boolean useFallback)
         throws SQLException {
+        DataSource dataSource = useFallback ? fallbackDataSource : primaryDataSource;
         Map<Long, Map<String, Object>> results = new HashMap<>();
 
         if (shipmentIds.isEmpty()) return results;

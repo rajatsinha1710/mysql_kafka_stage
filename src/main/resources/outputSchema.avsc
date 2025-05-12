@@ -272,6 +272,14 @@
       "default": null
     },
     {
+      "name": "flag",
+      "type": [
+              "null",
+              "string"
+    ],
+      "default": null
+    },
+    {
       "name": "ts_ms_kafka",
       "type": [
         "null",

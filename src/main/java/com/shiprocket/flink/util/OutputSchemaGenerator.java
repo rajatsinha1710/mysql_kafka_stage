@@ -1,4 +1,4 @@
-package com.shiprocket.flink;
+package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.constants.FieldConstants;
 import com.shiprocket.flink.db.HikariCPManager;
@@ -12,7 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class OutputSchemaGenerator {
-  private static final Logger LOGGER = LoggerFactory.getLogger(OutputSchemaGenerator.class.getName());
 
   // Table prefixes
   private static final Map<String, String> TABLE_PREFIXES = Map.of(
@@ -30,7 +29,7 @@ public class OutputSchemaGenerator {
   public static Schema generateOutputSchema() throws Exception {
     List<Field> allFields = new ArrayList<>();
 
-    try (Connection conn = HikariCPManager.getDataSource().getConnection()) {
+    try (Connection conn = HikariCPManager.getPrimaryDataSource().getConnection()) {
       DatabaseMetaData metaData = conn.getMetaData();
       for (String table : TABLE_PREFIXES.keySet()) {
         allFields.addAll(fetchMySQLFields(metaData, table, TABLE_PREFIXES.get(table)));

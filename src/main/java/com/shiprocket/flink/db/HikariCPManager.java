@@ -5,59 +5,74 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Properties;
 
 public class HikariCPManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(HikariCPManager.class.getName());
-    private static final HikariDataSource dataSource;
+    private static final HikariDataSource primaryDataSource;
+    private static final HikariDataSource fallbackDataSource;
 
     static {
-        LOGGER.info("Initializing HikariCP connection pool...");
+        LOGGER.info("Initializing HikariCP connection pools...");
+        Properties props = loadDbProperties();
 
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl("jdbc:mysql://sr-core-slave-mi-04.chzqvcgjlwcl.ap-south-1.rds.amazonaws.com:3306/multichannel?zeroDateTimeBehavior=convertToNull");
-        config.setUsername("rajat-bfrs02971");
-        config.setPassword("RqhD91A50tZF5CA"); //TODO Externalise these configs
-        config.setMaximumPoolSize(5); // Adjust based on your expected load
+        primaryDataSource = createDataSource(
+            props.getProperty("primary.db.url"),
+            props.getProperty("primary.db.username"),
+            props.getProperty("primary.db.password"),
+            Integer.parseInt(props.getProperty("primary.db.pool.size", "5"))
+        );
 
-//        // retire connections after 9 minutes (server wait_timeout is ~10m)
-//        config.setMaxLifetime(9 * 60_000L);
-//        // evict connections unused for more than 5 minutes
-//        config.setIdleTimeout(5 * 60_000L);
-//        // send a simple keep-alive every 5 minutes (optional)
-//        config.setKeepaliveTime(5 * 60_000L);
-//
-//        // Validation settings
-//        config.setConnectionTestQuery("SELECT 1");
-//        config.setValidationTimeout(3_000L);
+        fallbackDataSource = createDataSource(
+            props.getProperty("fallback.db.url"),
+            props.getProperty("fallback.db.username"),
+            props.getProperty("fallback.db.password"),
+            Integer.parseInt(props.getProperty("fallback.db.pool.size", "5"))
+        );
 
-        dataSource = new HikariDataSource(config);
-        LOGGER.info("HikariCP connection pool initialized successfully.");
-
-        // Register a shutdown hook
+        // Register shutdown hook
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            LOGGER.info("Application shutting down. Cleaning up resources...");
-            if (!dataSource.isClosed()) {
-                dataSource.close();
-                LOGGER.info("HikariCP connection pool closed.");
-            } else {
-                LOGGER.warn("HikariCP connection pool was already closed.");
-            }
-
-            // Verify connection status after closure
-            try {
-                if (!dataSource.isClosed()) {
-                    LOGGER.error("Connection pool is still open! Cleanup failed.");
-                } else {
-                    LOGGER.info("Connection pool successfully closed.");
-                }
-            } catch (Exception e) {
-                LOGGER.error("Error checking connection pool status: ", e);
-            }
+            closeDataSource(primaryDataSource, "Primary");
+            closeDataSource(fallbackDataSource, "Fallback");
         }));
     }
 
-    public static HikariDataSource getDataSource() {
-        LOGGER.info("Returning HikariCP DataSource instance.");
-        return dataSource;
+    private static HikariDataSource createDataSource(String url, String username, String password, int poolSize) {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(url);
+        config.setUsername(username);
+        config.setPassword(password);
+        config.setMaximumPoolSize(poolSize);
+        return new HikariDataSource(config);
+    }
+
+    private static void closeDataSource(HikariDataSource ds, String name) {
+        if (ds != null && !ds.isClosed()) {
+            ds.close();
+            LOGGER.info("{} HikariCP connection pool closed.", name);
+        }
+    }
+
+    private static Properties loadDbProperties() {
+        Properties properties = new Properties();
+        try (InputStream input = HikariCPManager.class.getClassLoader().getResourceAsStream("db-config.properties")) {
+            if (input == null) {
+                throw new RuntimeException("db-config.properties not found");
+            }
+            properties.load(input);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to load database properties", e);
+        }
+        return properties;
+    }
+
+    public static HikariDataSource getPrimaryDataSource() {
+        return primaryDataSource;
+    }
+
+    public static HikariDataSource getFallbackDataSource() {
+        return fallbackDataSource;
     }
 }

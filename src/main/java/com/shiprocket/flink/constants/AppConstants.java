@@ -4,7 +4,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 public final class AppConstants {
-    private AppConstants() {} // Prevent instantiation
+    private AppConstants() {}
 
     // DateTime Constants
     public static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");

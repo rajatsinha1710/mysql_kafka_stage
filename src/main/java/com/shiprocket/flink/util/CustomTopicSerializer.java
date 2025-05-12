@@ -61,12 +61,14 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
     long now = ZonedDateTime.now(AppConstants.IST_ZONE).toInstant().toEpochMilli();
     long ageMillis = now - ts;
     long ageDays = ageMillis / 86400000;
-    Object flag = element.get("flag");
 
     String selectedTopic;
     byte[] valueBytes;
 
-    if(flag != null && AppConstants.NO_DB_RECORD_FLAG.equals(flag.toString())) {
+    GenericRecord custom = (GenericRecord) element.get("custom");
+    String customFlag = custom != null && custom.get("flag") != null ? custom.get("flag").toString() : null;
+
+    if(customFlag != null && AppConstants.NO_DB_RECORD_FLAG.equals(customFlag)) {
       selectedTopic = fallBackTopic;
       valueBytes = fallBackSchema.serialize(element);
     } else if (ageDays <= 2) {

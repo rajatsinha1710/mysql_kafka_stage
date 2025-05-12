@@ -1,5 +1,6 @@
 package com.shiprocket.flink.stream;
 
+import com.shiprocket.flink.config.Config;
 import com.shiprocket.flink.processor.BatchProcessor;
 import com.shiprocket.flink.util.CustomTopicSerializer;
 import com.shiprocket.flink.util.StreamUtils;
@@ -58,16 +59,15 @@ public class DataStream {
             if (properties == null) {
                 throw new IllegalStateException("Properties could not be loaded. Please check the consumer.properties file.");
             }
-            String bootstrapServers = properties.getProperty("bootstrap.servers");
-            String schemaRegistryUrl = properties.getProperty("schema.registry.url");
-            String inputTopic = "source_multichannel_avro.multichannel.shipments"; //todo externalize
-            String fallbackTopic = "pinot_fallback";
-            String outputTopic_1 = "pinot_d0_d2_realtime"; //todo externalize
-            String outputTopic_2 = "pinot_d3_d7_offline";
-            String outputTopic_3 = "pinot_d8_d15_offline";
-            String outputTopic_4 = "pinot_d16_d30_offline";
-
-            String groupId = properties.getProperty("group.id");
+            String bootstrapServers = Config.getKafkaBootstrapServers();
+            String schemaRegistryUrl = Config.getSchemaRegistryUrl();
+            String inputTopic = Config.getInputTopic();
+            String fallbackTopic = Config.getFallbackTopic();
+            String outputTopic_1 = Config.getOutputTopicD0D2();
+            String outputTopic_2 = Config.getOutputTopicD3D7();
+            String outputTopic_3 = Config.getOutputTopicD8D15();
+            String outputTopic_4 = Config.getOutputTopicD16D30();
+            String groupId = Config.getKafkaGroupId();
 
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);
             Schema outputSchema = getOutputSchema();
@@ -148,7 +148,7 @@ public class DataStream {
             .setBootstrapServers(bootstrapServers)
             .setTopics(topic)
             .setGroupId(groupId)
-            .setStartingOffsets(OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST))
+            .setStartingOffsets(getStartingOffsets())
             .setProperty("enable.auto.commit", "true")
             .setProperty("auto.commit.interval.ms", "5000")
             .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(schema, schemaRegistryUrl))
@@ -201,5 +201,18 @@ public class DataStream {
             throw e;
         }
         return properties;
+    }
+
+    private static OffsetsInitializer getStartingOffsets() {
+        String startingOffset = Config.getKafkaStartingOffset().toUpperCase();
+        
+        switch (startingOffset) {
+            case "EARLIEST":
+                return OffsetsInitializer.earliest();
+            case "LATEST":
+                return OffsetsInitializer.latest();
+            default:
+                return OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST);
+        }
     }
 }

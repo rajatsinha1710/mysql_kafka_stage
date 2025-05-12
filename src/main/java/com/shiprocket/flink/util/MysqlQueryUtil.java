@@ -104,7 +104,7 @@ public class MysqlQueryUtil {
                 .collect(Collectors.toList());
 
             if (!missingIds.isEmpty()) {
-                LOGGER.warn("No data found in DB for few shipment IDs. Total Ids queried: {}. Missing Ids: {}, Missing: {}, enrichment_shipment: {}", shipmentIds.size(), missingIds.size(), missingIds, shipmentIds);
+                LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}, Missing: {}", missingIds.size(), missingIds);
             }
         }
         LOGGER.info("Time Taken to Process DB call {} ms", System.currentTimeMillis() - startTime);

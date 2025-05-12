@@ -1,10 +1,10 @@
 package com.shiprocket.flink.processor;
 
+import com.shiprocket.flink.config.Config;
 import com.shiprocket.flink.constants.AppConstants;
 import com.shiprocket.flink.stream.DataStream;
 import com.shiprocket.flink.util.AvroBigDecimalUtil;
 import com.shiprocket.flink.util.MysqlQueryUtil;
-import com.shiprocket.flink.util.RecordBuilder;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +31,9 @@ import org.apache.flink.util.Collector;
 
 import org.slf4j.MDC;
 
+
 import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
+import static com.shiprocket.flink.util.DateTimeUtils.formatDateTime;
 
 
 public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord> {
@@ -62,7 +65,6 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
   //TODO Check what happens if DB call / one batch fails.
   @Override
   public void flatMap(GenericRecord record, Collector<GenericRecord> out) throws Exception {
-    long currentTime = System.currentTimeMillis();
     batchBuffer.add(record);
     LOGGER.info("adding record: {},{},{}", record, System.currentTimeMillis(), batchStartTime);
     if (batchBuffer.size() >= BATCH_SIZE_LIMIT || ((System.currentTimeMillis() - batchStartTime) >= TIMEOUT_LIMIT_MS)) {
@@ -160,23 +162,11 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       Long tsMsKafka = (Long) kafkaRecord.get("ts_ms");
 
       if (dbRecord == null) {
-        GenericRecord valueRecord = (GenericRecord) kafkaRecord.get("after");
-        GenericRecord fallbackRecord = new GenericData.Record(fallbackSchema);
-        
-        boolean isDelete = "d".equals(operation);
-        String fieldName = isDelete ? "before" : "after";
-        
-        GenericRecord value = RecordBuilder.createFallbackValue(
-            fallbackSchema.getField(fieldName).schema().getTypes().get(1),
-            shipmentId, 
-            valueRecord.get("created_at").toString()
-        );
-        
-        fallbackRecord.put("before", isDelete ? value : null);
-        fallbackRecord.put("after", isDelete ? null : value);
-        fallbackRecord.put("op", operation);
-        fallbackRecord.put("flag", AppConstants.NO_DB_RECORD_FLAG);
-        fallbackRecord.put("ts_ms", tsMsKafka);
+        GenericRecord fallbackRecord =
+            getFallbackRecord(shipmentId, kafkaRecord, fallbackSchema, operation, tsMsKafka);
+        if (fallbackRecord == null) {
+          continue;
+        }
 
         enrichedBatch.add(fallbackRecord);
       } else {
@@ -196,6 +186,51 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
         enrichedBatch.add(finalRecord);
       }
     }
+  }
+
+  private static @Nullable GenericRecord getFallbackRecord(Long shipmentId, GenericRecord kafkaRecord,
+      Schema fallbackSchema, String operation, Long tsMsKafka) {
+    GenericRecord valueRecord = (GenericRecord) kafkaRecord.get("after");
+    GenericRecord fallbackRecord = new GenericData.Record(fallbackSchema);
+
+    // Get existing custom info if present
+    GenericRecord existingCustom = (GenericRecord) kafkaRecord.get("custom");
+    Integer currentRetries = existingCustom != null && existingCustom.get("fallbackRetryCounter") != null ? 
+        (Integer) existingCustom.get("fallbackRetryCounter") : 0;
+
+    if (currentRetries >= Config.getMaxFallbackRetries()) {
+        LOGGER.warn("Max retries reached for shipment ID: {}, operation: {}. Dropping record.", shipmentId, operation);
+      return null;
+    }
+
+    // Reuse fallbackRecord for setting custom fields
+    fallbackRecord.put("op", operation);
+    fallbackRecord.put("ts_ms", tsMsKafka);
+    fallbackRecord.put("custom", Map.of(
+        "flag", AppConstants.NO_DB_RECORD_FLAG,
+        "fallbackRetryCounter", currentRetries + 1
+    ));
+
+    // Create value record
+    boolean isDelete = "d".equals(operation);
+    String fieldName = isDelete ? "before" : "after";
+
+    GenericRecord value = createFallbackValue(
+        fallbackSchema.getField(fieldName).schema().getTypes().get(1),
+        shipmentId, 
+        valueRecord.get("created_at").toString()
+    );
+
+    fallbackRecord.put("before", isDelete ? value : null);
+    fallbackRecord.put("after", isDelete ? null : value);
+    return fallbackRecord;
+  }
+
+  public static GenericRecord createFallbackValue(Schema valueSchema, Long shipmentId, String createdAt) {
+    GenericRecord value = new GenericData.Record(valueSchema);
+    value.put("id", shipmentId);
+    value.put("created_at", formatDateTime(createdAt));
+    return value;
   }
 
   private static void addDeletedRecords(Set<Long> deleteOnlyShipmentIds,

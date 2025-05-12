@@ -8,9 +8,6 @@ import org.apache.avro.Schema;
 import org.apache.avro.Schema.Field;
 import java.sql.*;
 import java.util.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 public class OutputSchemaGenerator {
 
   // Table prefixes

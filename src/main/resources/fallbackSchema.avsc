@@ -26,8 +26,15 @@
       "default": null
     },
     {
-      "name": "flag",
-      "type": ["null", "string"],
+      "name": "custom",
+      "type": ["null", {
+        "type": "record",
+        "name": "custom",
+        "fields": [
+          {"name": "flag", "type": ["null", "string"], "default": null},
+          {"name": "fallbackRetryCounter", "type": ["null", "int"], "default": null}
+        ]
+      }],
       "default": null
     },
     {

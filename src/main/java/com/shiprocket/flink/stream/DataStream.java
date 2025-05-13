@@ -6,7 +6,6 @@ import com.shiprocket.flink.util.CustomTopicSerializer;
 import com.shiprocket.flink.util.SchemaUtil;
 import com.shiprocket.flink.util.StreamUtils;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
-import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
@@ -23,16 +22,10 @@ import org.apache.flink.connector.kafka.source.KafkaSource;
 import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroDeserializationSchema;
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroSerializationSchema;
-import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
 import org.apache.flink.streaming.api.datastream.SingleOutputStreamOperator;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
-import org.apache.kafka.clients.admin.AdminClient;
-import org.apache.kafka.clients.admin.NewTopic;
-import org.apache.kafka.clients.admin.ListTopicsResult;
-import java.util.Collections;
-import java.util.concurrent.ExecutionException;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,10 +33,6 @@ import org.slf4j.LoggerFactory;
 import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 import static com.shiprocket.flink.util.SchemaUtil.getFallbackSchema;
 
-// Add these imports at the top
-import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
-import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
-import io.confluent.kafka.schemaregistry.avro.AvroSchema;
 
 public class DataStream {
 
@@ -83,18 +72,18 @@ public class DataStream {
             Schema outputSchema = getOutputSchema();
 
             // Set up primary stream 
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryStream = 
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryStream =
                 setupStream(env, inputTopic, schemaRegistryUrl, bootstrapServers, groupId, false);
 
             // Set up fallback stream
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackStream = 
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackStream =
                 setupStream(env, fallbackTopic, schemaRegistryUrl, bootstrapServers, groupId + "-fallback", true);
 
             SingleOutputStreamOperator<GenericRecord> mainSO = primaryStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
                 .process(new BatchProcessor(false))
-                .setParallelism(1);
+                .setParallelism(2);
 
             // Get side outputs
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = mainSO.getSideOutput(BatchProcessor.mainOutput);
@@ -104,7 +93,7 @@ public class DataStream {
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
                 .process(new BatchProcessor(true))
-                .setParallelism(1);
+                .setParallelism(2);
 
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream2 = fallbackSO.getSideOutput(BatchProcessor.mainOutput);
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream2 = fallbackSO.getSideOutput(BatchProcessor.fallOutput);
@@ -159,15 +148,15 @@ public class DataStream {
     }
 
     private static org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> setupStream(
-            StreamExecutionEnvironment env, 
-            String topic, 
-            String schemaRegistryUrl, 
-            String bootstrapServers,
-            String groupId,
-            boolean isFallback) {
-        
+        StreamExecutionEnvironment env,
+        String topic,
+        String schemaRegistryUrl,
+        String bootstrapServers,
+        String groupId,
+        boolean isFallback) {
+
         Schema schema = isFallback ? getFallbackSchema() : SchemaUtil.getSchema(schemaRegistryUrl, topic);
-        
+
         KafkaSource<GenericRecord> source = KafkaSource.<GenericRecord>builder()
             .setBootstrapServers(bootstrapServers)
             .setTopics(topic)
@@ -175,7 +164,7 @@ public class DataStream {
             .setStartingOffsets(getStartingOffsets())
             .setProperty("enable.auto.commit", "true")
             .setProperty("auto.commit.interval.ms", "5000")
-.setProperty("partition.discovery.interval.ms", "10000") // Add partition discovery
+            .setProperty("partition.discovery.interval.ms", "10000") // Add partition discovery
             .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(schema, schemaRegistryUrl))
             .build();
 
@@ -192,7 +181,7 @@ public class DataStream {
     private static @Nullable Properties loadProperties() throws IOException {
         Properties properties = new Properties();
         try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("application.properties")) {
-if (input == null) {
+            if (input == null) {
                 System.out.println("Sorry, unable to find consumer.properties");
                 return null;
             }
@@ -207,7 +196,7 @@ if (input == null) {
 
     private static OffsetsInitializer getStartingOffsets() {
         String startingOffset = Config.getKafkaStartingOffset().toUpperCase();
-        
+
         switch (startingOffset) {
             case "EARLIEST":
                 return OffsetsInitializer.earliest();

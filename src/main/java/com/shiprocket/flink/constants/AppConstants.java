@@ -12,8 +12,8 @@ public final class AppConstants {
     public static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     
     // Batch Processing Constants
-    public static final int BATCH_SIZE_LIMIT = 1;
-    public static final long BATCH_TIMEOUT_MS = 20;
+    public static final int BATCH_SIZE_LIMIT = 1000;
+    public static final long BATCH_TIMEOUT_MS = 2000;
     public static final int RECORD_AGE_LIMIT_DAYS = 30;
     
     // Flag Values

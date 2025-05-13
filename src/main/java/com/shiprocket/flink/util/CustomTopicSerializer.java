@@ -53,25 +53,31 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
 
   @Override
   public ProducerRecord<byte[], byte[]> serialize(GenericRecord element, KafkaSinkContext context, Long timestamp) {
-    long ts = DateTimeUtils.getEpochMillis(element.get("s_created_at").toString());
-    if (ts == -1) {
-      return null; // Invalid timestamp, drop the record
-    }
-
-    long now = ZonedDateTime.now(AppConstants.IST_ZONE).toInstant().toEpochMilli();
-    long ageMillis = now - ts;
-    long ageDays = ageMillis / 86400000;
-
     String selectedTopic;
     byte[] valueBytes;
 
     GenericRecord custom = (GenericRecord) element.get("custom");
     String customFlag = custom != null && custom.get("flag") != null ? custom.get("flag").toString() : null;
-
-    if(customFlag != null && AppConstants.NO_DB_RECORD_FLAG.equals(customFlag)) {
+    Object keyField = null;
+    if(AppConstants.NO_DB_RECORD_FLAG.equals(customFlag)) {
       selectedTopic = fallBackTopic;
       valueBytes = fallBackSchema.serialize(element);
-    } else if (ageDays <= 2) {
+     if( element.get("after")!=null && ((GenericRecord) element.get("after")).get("id")!=null) {
+       keyField = ((GenericRecord) element.get("after")).get("id");
+     } else {
+       keyField = element.get("before") !=null ? ((GenericRecord) element.get("before")).get("id") : null;
+     }
+    } else {
+      long ts = DateTimeUtils.getEpochMillis(element.get("s_created_at").toString());
+      if (ts == -1) {
+        return null; // Invalid timestamp, drop the record
+      }
+      keyField = element.get("s_id");
+      long now = ZonedDateTime.now(AppConstants.IST_ZONE).toInstant().toEpochMilli();
+      long ageMillis = now - ts;
+      long ageDays = ageMillis / 86400000;
+
+      if (ageDays <= 2) {
       selectedTopic = topicD0D2;
       valueBytes = schemaD0D2.serialize(element);
     } else if (ageDays <= 7) {
@@ -85,10 +91,10 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
       valueBytes = schemaD16D30.serialize(element);
     } else {
       return null; // Older than 30 days, drop the record
-    }
+    }}
 
     byte[] keyBytes = null;
-    Object keyField = element.get("s_id");
+
     if (keyField instanceof Long) {
       keyBytes = ByteBuffer.allocate(Long.BYTES).putLong((Long) keyField).array();
     }

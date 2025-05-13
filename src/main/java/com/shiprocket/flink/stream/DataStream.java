@@ -23,6 +23,7 @@ import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsIni
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroDeserializationSchema;
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroSerializationSchema;
 import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
+import org.apache.flink.streaming.api.datastream.SingleOutputStreamOperator;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
@@ -45,8 +46,6 @@ import io.confluent.kafka.schemaregistry.avro.AvroSchema;
 public class DataStream {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DataStream.class.getName());
-
-
 
     public static void main(String[] args) throws Exception {
         long jobStart = System.currentTimeMillis();
@@ -93,24 +92,36 @@ public class DataStream {
                 setupStream(env, fallbackTopic, schemaRegistryUrl, bootstrapServers, groupId + "-fallback", true);
 
             // Process primary and fallback streams separately
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = primaryStream
+          /**  org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = primaryStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
-                .flatMap(new BatchProcessor(false))
+                .process(new BatchProcessor(false))
                 .setParallelism(1)
-                .returns(new GenericRecordAvroTypeInfo(outputSchema));
+                .returns(new GenericRecordAvroTypeInfo(outputSchema));**/
+
+            SingleOutputStreamOperator<GenericRecord> processedStream = primaryStream
+                .filter(StreamUtils::isValidRecentRecord)
+                .keyBy(StreamUtils::getKeyFromRecord)
+                .process(new BatchProcessor(false))
+                .setParallelism(1);
+
+// Get side outputs
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = processedStream.getSideOutput(BatchProcessor.mainOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackEnrichedStream = processedStream.getSideOutput(BatchProcessor.fallOutput);
+
 
             Schema fallbackSchema = getFallbackSchema();
+            /**
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackEnrichedStream = fallbackStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
-                .flatMap(new BatchProcessor(true))
+                .process(new BatchProcessor(true))
                 .setParallelism(1)
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));
-
+**/
             // Union the enriched streams after processing
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = primaryEnrichedStream
-                .union(fallbackEnrichedStream);
+          /**  org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = primaryEnrichedStream
+                .union(fallbackEnrichedStream);**/
 
 
             // Dynamic single filtering
@@ -133,7 +144,8 @@ public class DataStream {
                 .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
                 .build();
 
-            enrichedStream.sinkTo(mainSink);
+            primaryEnrichedStream.sinkTo(mainSink);
+            fallbackEnrichedStream.sinkTo(mainSink);
 
             LOGGER.info("Kafka sink initialized for Topic: {} and {} ", outputTopic_1, outputTopic_2);
 

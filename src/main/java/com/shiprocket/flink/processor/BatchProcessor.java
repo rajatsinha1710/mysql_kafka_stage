@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
+import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
+import org.apache.flink.util.OutputTag;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +23,6 @@ import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.commons.lang3.exception.ExceptionUtils;
-import org.apache.flink.api.common.functions.RichFlatMapFunction;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
@@ -34,7 +36,7 @@ import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 import static com.shiprocket.flink.util.DateTimeUtils.formatDateTime;
 
 
-public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRecord> {
+public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, GenericRecord> {
   private static final Logger LOGGER = LoggerFactory.getLogger(BatchProcessor.class.getName());
 
   private static final int BATCH_SIZE_LIMIT = AppConstants.BATCH_SIZE_LIMIT;
@@ -44,10 +46,17 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
   private long batchNumber = 0;
   private final List<GenericRecord> batchBuffer = new ArrayList<>();
   private final List<Object> shipmentIds = new ArrayList<>();
+  public static final OutputTag<GenericRecord> mainOutput = new OutputTag<GenericRecord>("main", new GenericRecordAvroTypeInfo(getOutputSchema())) {};
+  public static final OutputTag<GenericRecord> fallOutput = new OutputTag<GenericRecord>("fallback", new GenericRecordAvroTypeInfo(DataStream.getFallbackSchema())) {};
+
 
   private transient ListState<GenericRecord> batchState;
 
-  private final boolean useFallback;
+  private  boolean useFallback = false;
+
+  public BatchProcessor() {
+
+  }
 
   public BatchProcessor(boolean useFallback) {
     this.useFallback = useFallback;
@@ -60,8 +69,9 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
     batchStartTime = System.currentTimeMillis();
     LOGGER.info("BatchProcessor initialized.");
   }
+  /**
   //TODO Check what happens if DB call / one batch fails.
-  @Override
+  //@Override
   public void flatMap(GenericRecord record, Collector<GenericRecord> out) throws Exception {
     batchBuffer.add(record);
     LOGGER.info("adding record: {},{},{}", record, System.currentTimeMillis(), batchStartTime);
@@ -73,7 +83,7 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       LOGGER.info("---- Processing Batch number " + batchNumber + " of size : " + batchBuffer.size());
       try {
         long enrichmentStart = System.currentTimeMillis();
-        List<GenericRecord> enrichedBatch = enrichBatch(batchBuffer);
+        List<GenericRecord> enrichedBatch = enrichBatch(ctx, batchBuffer);
         LOGGER.info("Enriched records: {}. Time taken: {} ms", enrichedBatch.size() ,(System.currentTimeMillis()
             - enrichmentStart));
 
@@ -90,7 +100,7 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
       }
     }
   }
-
+**/
   private void clearBatch() {
     LOGGER.info("Clearing batch of size {}", batchBuffer.size());
 
@@ -99,7 +109,7 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
     batchStartTime = System.currentTimeMillis();
   }
 
-  private List<GenericRecord> enrichBatch(List<GenericRecord> batch)
+  private List<GenericRecord> enrichBatch(KeyedProcessFunction<Long, GenericRecord, GenericRecord>.Context ctx, List<GenericRecord> batch)
       throws SQLException {
     List<GenericRecord> enrichedBatch = new ArrayList<>();
     Schema outputSchema = getOutputSchema();
@@ -138,16 +148,16 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
 
     long processStartTime = System.currentTimeMillis();
 
-    addEnrichShipments(enrichmentShipmentIds, dbResults, shipmentIdToRecord, outputSchema, enrichedBatch);
+    addEnrichShipments(ctx, enrichmentShipmentIds, dbResults, shipmentIdToRecord, outputSchema, enrichedBatch);
 
-    addDeletedRecords(deletedShipmentIds, shipmentIdToRecord, outputSchema, enrichedBatch);
+    addDeletedRecords(ctx, deletedShipmentIds, shipmentIdToRecord, outputSchema, enrichedBatch);
 
     LOGGER.info("Time taken to Generate Avro Fields: {}", System.currentTimeMillis() - processStartTime);
 
     return enrichedBatch;
   }
 
-  private static void addEnrichShipments(Set<Long> enrichmentShipmentIds, Map<Long, Map<String, Object>> dbResults,
+  private static void addEnrichShipments(KeyedProcessFunction<Long, GenericRecord, GenericRecord>.Context ctx, Set<Long> enrichmentShipmentIds, Map<Long, Map<String, Object>> dbResults,
       Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema, List<GenericRecord> enrichedBatch) {
     Schema fallbackSchema = DataStream.getFallbackSchema();
 long currentTimeK = System.currentTimeMillis();
@@ -164,7 +174,10 @@ long currentTimeK = System.currentTimeMillis();
         if (fallbackRecord == null) {
           continue;
         }
-        enrichedBatch.add(fallbackRecord);
+      //  enrichedBatch.add(fallbackRecord);
+          ctx.output(fallOutput, fallbackRecord);
+
+
       } else {
         GenericRecord finalRecord = new GenericData.Record(outputSchema);
         Map<String, Object> finalJson = new HashMap<>(dbRecord);
@@ -177,7 +190,8 @@ long currentTimeK = System.currentTimeMillis();
         finalRecord.put("op", operation);
         finalRecord.put("ts_ms_kafka", tsMsKafka);
 finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched records
-        enrichedBatch.add(finalRecord);
+       // enrichedBatch.add(finalRecord);
+        ctx.output(mainOutput, finalRecord);
       }
     }
   }
@@ -220,7 +234,7 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
     return value;
   }
 
-  private static void addDeletedRecords(Set<Long> deleteOnlyShipmentIds,
+  private static void addDeletedRecords(KeyedProcessFunction<Long, GenericRecord, GenericRecord>.Context ctx, Set<Long> deleteOnlyShipmentIds,
       Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema,
       List<GenericRecord> enrichedBatch) {
     // Handle delete-only records (no DB call)
@@ -240,7 +254,41 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
       deleteRecord.put("op", "d");
       deleteRecord.put("ts_ms_kafka", tsMsKafka);
 
-      enrichedBatch.add(deleteRecord);
+     // enrichedBatch.add(deleteRecord);
+      ctx.output(mainOutput, deleteRecord);
+    }
+  }
+
+  @Override
+  public void processElement(GenericRecord record, KeyedProcessFunction<Long, GenericRecord, GenericRecord>.Context ctx,
+      Collector<GenericRecord> out)
+      throws Exception {
+    batchBuffer.add(record);
+    LOGGER.info("adding record: {},{},{}", record, System.currentTimeMillis(), batchStartTime);
+    if (batchBuffer.size() >= BATCH_SIZE_LIMIT || ((System.currentTimeMillis() - batchStartTime) >= TIMEOUT_LIMIT_MS)) {
+      long batchProcessingStart = System.currentTimeMillis();
+      MDC.put("BATCH-ID", UUID.randomUUID().toString());
+
+      batchNumber++;
+      LOGGER.info("---- Processing Batch number " + batchNumber + " of size : " + batchBuffer.size());
+      try {
+        long enrichmentStart = System.currentTimeMillis();
+        List<GenericRecord> enrichedBatch = enrichBatch(ctx, batchBuffer);
+        LOGGER.info("Enriched records: {}. Time taken: {} ms", enrichedBatch.size() ,(System.currentTimeMillis()
+            - enrichmentStart));
+
+        for (GenericRecord enrichedRecord : enrichedBatch) {
+          out.collect(enrichedRecord);
+        }
+
+
+      } catch(Exception ex) {
+        LOGGER.error("Error while enriching the batch. Shipment Ids = {}. Error = {}", shipmentIds, ExceptionUtils.getStackTrace(ex));
+      } finally {
+        clearBatch();
+        LOGGER.info("Batch processed in " + (System.currentTimeMillis() - batchProcessingStart) + " ms.");
+        MDC.remove("BATCH-ID");
+      }
     }
   }
 }

@@ -9,12 +9,12 @@ import static com.shiprocket.flink.util.DateTimeUtils.formatDateTime;
 public class StreamUtils {
     
     // Key extraction logic
-    public static Object getKeyFromRecord(GenericRecord value) {
+    public static Long getKeyFromRecord(GenericRecord value) {
         String operation = value.get("op").toString();
         GenericRecord record = AppConstants.DELETE_OPERATION.equals(operation) ? 
             (GenericRecord) value.get("before") : 
             (GenericRecord) value.get("after");
-        return (record != null && record.get("id") != null) ? record.get("id") : "null-key";
+        return (record != null && record.get("id") != null) ? (Long) record.get("id") : 0;
     }
 
     // Record validation logic

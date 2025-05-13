@@ -1,9 +1,9 @@
 package com.shiprocket.flink.processor;
 
 import com.shiprocket.flink.constants.AppConstants;
-import com.shiprocket.flink.stream.DataStream;
 import com.shiprocket.flink.util.AvroBigDecimalUtil;
 import com.shiprocket.flink.util.MysqlQueryUtil;
+import com.shiprocket.flink.util.SchemaUtil;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,13 +46,16 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
   private long batchNumber = 0;
   private final List<GenericRecord> batchBuffer = new ArrayList<>();
   private final List<Object> shipmentIds = new ArrayList<>();
+  private static final int MAX_FALLBACK_RETRIES = 3;
+
+
   public static final OutputTag<GenericRecord> mainOutput = new OutputTag<GenericRecord>("main", new GenericRecordAvroTypeInfo(getOutputSchema())) {};
-  public static final OutputTag<GenericRecord> fallOutput = new OutputTag<GenericRecord>("fallback", new GenericRecordAvroTypeInfo(DataStream.getFallbackSchema())) {};
+  public static final OutputTag<GenericRecord> fallOutput = new OutputTag<GenericRecord>("fallback", new GenericRecordAvroTypeInfo(SchemaUtil.getFallbackSchema())) {};
 
 
   private transient ListState<GenericRecord> batchState;
 
-  private  boolean useFallback = false;
+  private boolean useFallback = false;
 
   public BatchProcessor() {
 
@@ -69,38 +72,7 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
     batchStartTime = System.currentTimeMillis();
     LOGGER.info("BatchProcessor initialized.");
   }
-  /**
-  //TODO Check what happens if DB call / one batch fails.
-  //@Override
-  public void flatMap(GenericRecord record, Collector<GenericRecord> out) throws Exception {
-    batchBuffer.add(record);
-    LOGGER.info("adding record: {},{},{}", record, System.currentTimeMillis(), batchStartTime);
-    if (batchBuffer.size() >= BATCH_SIZE_LIMIT || ((System.currentTimeMillis() - batchStartTime) >= TIMEOUT_LIMIT_MS)) {
-      long batchProcessingStart = System.currentTimeMillis();
-      MDC.put("BATCH-ID", UUID.randomUUID().toString());
 
-      batchNumber++;
-      LOGGER.info("---- Processing Batch number " + batchNumber + " of size : " + batchBuffer.size());
-      try {
-        long enrichmentStart = System.currentTimeMillis();
-        List<GenericRecord> enrichedBatch = enrichBatch(ctx, batchBuffer);
-        LOGGER.info("Enriched records: {}. Time taken: {} ms", enrichedBatch.size() ,(System.currentTimeMillis()
-            - enrichmentStart));
-
-                for (GenericRecord enrichedRecord : enrichedBatch) {
-                    out.collect(enrichedRecord);
-        }
-
-      } catch(Exception ex) {
-        LOGGER.error("Error while enriching the batch. Shipment Ids = {}. Error = {}", shipmentIds, ExceptionUtils.getStackTrace(ex));
-      } finally {
-        clearBatch();
-        LOGGER.info("Batch processed in " + (System.currentTimeMillis() - batchProcessingStart) + " ms.");
-        MDC.remove("BATCH-ID");
-      }
-    }
-  }
-**/
   private void clearBatch() {
     LOGGER.info("Clearing batch of size {}", batchBuffer.size());
 
@@ -148,7 +120,7 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
 
     long processStartTime = System.currentTimeMillis();
 
-    addEnrichShipments(ctx, enrichmentShipmentIds, dbResults, shipmentIdToRecord, outputSchema, enrichedBatch);
+    addEnrichShipments(ctx, enrichmentShipmentIds, dbResults, shipmentIdToRecord, outputSchema, this.useFallback);
 
     addDeletedRecords(ctx, deletedShipmentIds, shipmentIdToRecord, outputSchema, enrichedBatch);
 
@@ -158,8 +130,8 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
   }
 
   private static void addEnrichShipments(KeyedProcessFunction<Long, GenericRecord, GenericRecord>.Context ctx, Set<Long> enrichmentShipmentIds, Map<Long, Map<String, Object>> dbResults,
-      Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema, List<GenericRecord> enrichedBatch) {
-    Schema fallbackSchema = DataStream.getFallbackSchema();
+      Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema, boolean useFallback) {
+    Schema fallbackSchema = SchemaUtil.getFallbackSchema();
 long currentTimeK = System.currentTimeMillis();
 
     for (Long shipmentId : enrichmentShipmentIds) {
@@ -170,7 +142,7 @@ long currentTimeK = System.currentTimeMillis();
 
       if (dbRecord == null) {
         GenericRecord fallbackRecord =
-            getFallbackRecord(shipmentId, kafkaRecord, fallbackSchema, operation, tsMsKafka);
+            getFallbackRecord(shipmentId, kafkaRecord, fallbackSchema, operation, tsMsKafka, useFallback);
         if (fallbackRecord == null) {
           continue;
         }
@@ -197,15 +169,33 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
   }
 
   private static @Nullable GenericRecord getFallbackRecord(Long shipmentId, GenericRecord kafkaRecord,
-      Schema fallbackSchema, String operation, Long tsMsKafka) {
+      Schema fallbackSchema, String operation, Long tsMsKafka, boolean useFallback) {
     GenericRecord valueRecord = (GenericRecord) kafkaRecord.get("after");
+
+    // Get existing retry counter if present
+    int currentRetryCount = 1;
+    if(kafkaRecord.hasField("custom")) {
+      GenericRecord existingCustom = (GenericRecord) kafkaRecord.get("custom");
+      if (existingCustom != null && existingCustom.get("fallbackRetryCounter") != null) {
+        currentRetryCount = (Integer) existingCustom.get("fallbackRetryCounter") + 1;
+
+        // If max retries reached, log and skip
+        if (currentRetryCount > MAX_FALLBACK_RETRIES) {
+          LOGGER.warn("Max retries ({}) reached for shipment ID: {}. Dropping record.",
+              MAX_FALLBACK_RETRIES, shipmentId);
+          return null;
+        }
+      }
+    }
+
     GenericRecord fallbackRecord = new GenericData.Record(fallbackSchema);
 
     // Create custom record according to schema
     Schema customSchema = fallbackSchema.getField("custom").schema().getTypes().get(1);
     GenericRecord customRecord = new GenericData.Record(customSchema);
     customRecord.put("flag", AppConstants.NO_DB_RECORD_FLAG);
-    customRecord.put("fallbackRetryCounter", 1);
+    customRecord.put("fallbackRetryCounter", currentRetryCount);
+    LOGGER.warn("currentRetryCount {}, useFallback {}" , currentRetryCount, useFallback);
 
     // Set the basic fields
     fallbackRecord.put("op", operation);

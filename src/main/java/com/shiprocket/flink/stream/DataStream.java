@@ -3,6 +3,7 @@ package com.shiprocket.flink.stream;
 import com.shiprocket.flink.config.Config;
 import com.shiprocket.flink.processor.BatchProcessor;
 import com.shiprocket.flink.util.CustomTopicSerializer;
+import com.shiprocket.flink.util.SchemaUtil;
 import com.shiprocket.flink.util.StreamUtils;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
@@ -37,6 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
+import static com.shiprocket.flink.util.SchemaUtil.getFallbackSchema;
 
 // Add these imports at the top
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
@@ -79,75 +81,48 @@ public class DataStream {
 
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);
             Schema outputSchema = getOutputSchema();
-            
-// Ensure fallback topic exists before proceeding
-            createTopicIfNotExists(bootstrapServers, fallbackTopic, 1, (short) 1);
 
             // Set up primary stream 
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryStream = 
                 setupStream(env, inputTopic, schemaRegistryUrl, bootstrapServers, groupId, false);
 
-            // Set up fallback stream (now we know it exists) 
+            // Set up fallback stream
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackStream = 
                 setupStream(env, fallbackTopic, schemaRegistryUrl, bootstrapServers, groupId + "-fallback", true);
 
-            // Process primary and fallback streams separately
-          /**  org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = primaryStream
-                .filter(StreamUtils::isValidRecentRecord)
-                .keyBy(StreamUtils::getKeyFromRecord)
-                .process(new BatchProcessor(false))
-                .setParallelism(1)
-                .returns(new GenericRecordAvroTypeInfo(outputSchema));**/
-
-            SingleOutputStreamOperator<GenericRecord> processedStream = primaryStream
+            SingleOutputStreamOperator<GenericRecord> mainSO = primaryStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
                 .process(new BatchProcessor(false))
                 .setParallelism(1);
 
-// Get side outputs
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = processedStream.getSideOutput(BatchProcessor.mainOutput);
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackEnrichedStream = processedStream.getSideOutput(BatchProcessor.fallOutput);
+            // Get side outputs
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = mainSO.getSideOutput(BatchProcessor.mainOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream = mainSO.getSideOutput(BatchProcessor.fallOutput);
 
-
-            Schema fallbackSchema = getFallbackSchema();
-            /**
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackEnrichedStream = fallbackStream
+            SingleOutputStreamOperator<GenericRecord> fallbackSO = fallbackStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
                 .process(new BatchProcessor(true))
-                .setParallelism(1)
-                .returns(new GenericRecordAvroTypeInfo(outputSchema));
-**/
-            // Union the enriched streams after processing
-          /**  org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = primaryEnrichedStream
-                .union(fallbackEnrichedStream);**/
+                .setParallelism(1);
 
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream2 = fallbackSO.getSideOutput(BatchProcessor.mainOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream2 = fallbackSO.getSideOutput(BatchProcessor.fallOutput);
+
+            Schema fallbackSchema = getFallbackSchema();
 
             // Dynamic single filtering
-            KafkaSink<GenericRecord> mainSink = KafkaSink.<GenericRecord>builder()
-                .setBootstrapServers(bootstrapServers)
-                .setRecordSerializer(
-                    new CustomTopicSerializer(
-                        fallbackTopic,
-                        outputTopic_1,
-                        outputTopic_2,
-                        outputTopic_3,
-                        outputTopic_4,
-                        getSchema(fallbackTopic, fallbackSchema, schemaRegistryUrl),
-                        getSchema(outputTopic_1, outputSchema, schemaRegistryUrl),
-                        getSchema(outputTopic_2, outputSchema, schemaRegistryUrl),
-                        getSchema(outputTopic_3, outputSchema, schemaRegistryUrl),
-                        getSchema(outputTopic_4, outputSchema, schemaRegistryUrl)
-                    )
-                )
-                .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
-                .build();
+            KafkaSink<GenericRecord> mainSink =
+                getGenericRecordKafkaSink(bootstrapServers, fallbackTopic, outputTopic_1, outputTopic_2, outputTopic_3,
+                    outputTopic_4, fallbackSchema, schemaRegistryUrl, outputSchema);
 
             primaryEnrichedStream.sinkTo(mainSink);
-            fallbackEnrichedStream.sinkTo(mainSink);
+            fallbackFilteredStream.sinkTo(mainSink);
 
-            LOGGER.info("Kafka sink initialized for Topic: {} and {} ", outputTopic_1, outputTopic_2);
+            primaryEnrichedStream2.sinkTo(mainSink);
+            fallbackFilteredStream2.sinkTo(mainSink);
+
+            LOGGER.info("Kafka sink initialized");
 
             env.execute("Flink Kafka Avro Consumer with MySQL Query Integration");
 
@@ -159,6 +134,30 @@ public class DataStream {
         }
     }
 
+    private static KafkaSink<GenericRecord> getGenericRecordKafkaSink(String bootstrapServers, String fallbackTopic,
+        String outputTopic_1, String outputTopic_2, String outputTopic_3, String outputTopic_4, Schema fallbackSchema,
+        String schemaRegistryUrl, Schema outputSchema) {
+        KafkaSink<GenericRecord> mainSink = KafkaSink.<GenericRecord>builder()
+            .setBootstrapServers(bootstrapServers)
+            .setRecordSerializer(
+                new CustomTopicSerializer(
+                    fallbackTopic,
+                    outputTopic_1,
+                    outputTopic_2,
+                    outputTopic_3,
+                    outputTopic_4,
+                    getSchema(fallbackTopic, fallbackSchema, schemaRegistryUrl),
+                    getSchema(outputTopic_1, outputSchema, schemaRegistryUrl),
+                    getSchema(outputTopic_2, outputSchema, schemaRegistryUrl),
+                    getSchema(outputTopic_3, outputSchema, schemaRegistryUrl),
+                    getSchema(outputTopic_4, outputSchema, schemaRegistryUrl)
+                )
+            )
+            .setDeliveryGuarantee(DeliveryGuarantee.AT_LEAST_ONCE)
+            .build();
+        return mainSink;
+    }
+
     private static org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> setupStream(
             StreamExecutionEnvironment env, 
             String topic, 
@@ -167,7 +166,7 @@ public class DataStream {
             String groupId,
             boolean isFallback) {
         
-        Schema schema = isFallback ? getFallbackSchema() : getSchema(schemaRegistryUrl, topic);
+        Schema schema = isFallback ? getFallbackSchema() : SchemaUtil.getSchema(schemaRegistryUrl, topic);
         
         KafkaSource<GenericRecord> source = KafkaSource.<GenericRecord>builder()
             .setBootstrapServers(bootstrapServers)
@@ -188,29 +187,6 @@ public class DataStream {
         return ConfluentRegistryAvroSerializationSchema.forGeneric(
             topic + "-value", outputSchema, schemaRegistryUrl
         );
-    }
-
-    public static Schema getFallbackSchema() {
-        try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("fallbackSchema.avsc")) {
-            return new Schema.Parser().parse(input);
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load fallback schema", e);
-        }
-    }
-
-    private static Schema getSchema(String schemaRegistryUrl, String inputTopic) {
-        CachedSchemaRegistryClient schemaRegistryClient = new CachedSchemaRegistryClient(schemaRegistryUrl, 10);
-        Schema inputSchema;
-        long schemaFetchStart = System.currentTimeMillis();
-        try {
-            String subject = inputTopic + "-value";
-            inputSchema = new Schema.Parser().parse(schemaRegistryClient.getLatestSchemaMetadata(subject).getSchema());
-            LOGGER.info("Kafka Schema fetched in " + (System.currentTimeMillis() - schemaFetchStart) + " ms.");
-        } catch (Exception e) {
-            LOGGER.error("Failed to fetch schema from Schema Registry", e);
-            throw new RuntimeException("Schema fetch failed", e);
-        }
-        return inputSchema;
     }
 
     private static @Nullable Properties loadProperties() throws IOException {
@@ -239,45 +215,6 @@ if (input == null) {
                 return OffsetsInitializer.latest();
             default:
                 return OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST);
-        }
-    }
-
-        private static void createTopicIfNotExists(String bootstrapServers, String topicName, int partitions, short replicationFactor) {
-        Properties props = new Properties();
-        props.put("bootstrap.servers", bootstrapServers);
-        
-        try (AdminClient adminClient = AdminClient.create(props)) {
-            ListTopicsResult topics = adminClient.listTopics();
-            boolean topicExists = topics.names().get().contains(topicName);
-            
-            if (!topicExists) {
-                LOGGER.info("Topic {} does not exist. Creating it now...", topicName);
-                NewTopic newTopic = new NewTopic(topicName, partitions, replicationFactor);
-                adminClient.createTopics(Collections.singleton(newTopic)).all().get();
-
-                // Register schema for new topic
-                Schema fallbackSchema = getFallbackSchema();
-                registerSchema(Config.getSchemaRegistryUrl(), topicName + "-value", fallbackSchema);
-                
-                LOGGER.info("Topic {} created successfully with schema", topicName);
-            } else {
-                LOGGER.info("Topic {} already exists", topicName);
-            }
-        } catch (ExecutionException | InterruptedException e) {
-            LOGGER.error("Error creating topic {}: {}", topicName, e.getMessage());
-            throw new RuntimeException("Failed to create topic " + topicName, e);
-        }
-    }
-
-    private static void registerSchema(String schemaRegistryUrl, String subject, Schema schema) {
-        try {
-            SchemaRegistryClient schemaRegistryClient = new CachedSchemaRegistryClient(schemaRegistryUrl, 10);
-AvroSchema parsedSchema = new AvroSchema(schema);
-            schemaRegistryClient.register(subject, parsedSchema);
-            LOGGER.info("Schema registered successfully for subject: {}", subject);
-        } catch (IOException | RestClientException e) {
-            LOGGER.error("Error registering schema for subject {}: {}", subject, e.getMessage());
-            throw new RuntimeException("Failed to register schema for " + subject, e);
         }
     }
 }

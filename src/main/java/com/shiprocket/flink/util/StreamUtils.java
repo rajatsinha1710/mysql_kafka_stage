@@ -3,6 +3,9 @@ package com.shiprocket.flink.util;
 import org.apache.avro.generic.GenericRecord;
 import com.shiprocket.flink.constants.AppConstants;
 
+import static com.shiprocket.flink.util.DateTimeUtils.formatDateTime;
+
+
 public class StreamUtils {
     
     // Key extraction logic
@@ -25,7 +28,8 @@ public class StreamUtils {
 
         GenericRecord after = (GenericRecord) value.get("after");
         if (after == null || after.get("created_at") == null) return false;
+        String dateStr = formatDateTime(after.get("created_at").toString());
 
-        return DateTimeUtils.isRecent(after.get("created_at").toString());
+        return DateTimeUtils.isRecent(dateStr);
     }
 }

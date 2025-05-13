@@ -12,23 +12,23 @@
       "default": null
     },
     {
-      "name": "o_shipping_method",
-      "type": [
-        "string",
-        "null"
-      ],
-      "default": "SR"
-    },
-    {
       "name": "o_sla",
       "type": [
-        "int",
-        "null"
+        "null",
+        "int"
       ],
-      "default": 48
+      "default": null
     },
     {
       "name": "o_customer_city",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "o_shipping_method",
       "type": [
         "null",
         "string"
@@ -272,11 +272,15 @@
       "default": null
     },
     {
-      "name": "flag",
-      "type": [
-              "null",
-              "string"
-    ],
+      "name": "custom",
+      "type": ["null", {
+        "type": "record",
+        "name": "custom",
+        "fields": [
+          {"name": "flag", "type": ["null", "string"], "default": null},
+          {"name": "fallbackRetryCounter", "type": ["null", "int"], "default": null}
+        ]
+      }],
       "default": null
     },
     {

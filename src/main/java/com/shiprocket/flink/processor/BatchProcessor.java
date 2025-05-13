@@ -1,11 +1,9 @@
 package com.shiprocket.flink.processor;
 
-import com.shiprocket.flink.config.Config;
 import com.shiprocket.flink.constants.AppConstants;
 import com.shiprocket.flink.stream.DataStream;
 import com.shiprocket.flink.util.AvroBigDecimalUtil;
 import com.shiprocket.flink.util.MysqlQueryUtil;
-
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -77,17 +75,15 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
         long enrichmentStart = System.currentTimeMillis();
         List<GenericRecord> enrichedBatch = enrichBatch(batchBuffer);
         LOGGER.info("Enriched records: {}. Time taken: {} ms", enrichedBatch.size() ,(System.currentTimeMillis()
-                - enrichmentStart));
+            - enrichmentStart));
 
-        long currentTimeK = System.currentTimeMillis();
-        for (GenericRecord enrichedRecord : enrichedBatch) {
-          enrichedRecord.put("merged_topic_ts_ms", currentTimeK);
-          out.collect(enrichedRecord);
+                for (GenericRecord enrichedRecord : enrichedBatch) {
+                    out.collect(enrichedRecord);
         }
 
       } catch(Exception ex) {
         LOGGER.error("Error while enriching the batch. Shipment Ids = {}. Error = {}", shipmentIds, ExceptionUtils.getStackTrace(ex));
-      } finally{
+      } finally {
         clearBatch();
         LOGGER.info("Batch processed in " + (System.currentTimeMillis() - batchProcessingStart) + " ms.");
         MDC.remove("BATCH-ID");
@@ -154,6 +150,7 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
   private static void addEnrichShipments(Set<Long> enrichmentShipmentIds, Map<Long, Map<String, Object>> dbResults,
       Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema, List<GenericRecord> enrichedBatch) {
     Schema fallbackSchema = DataStream.getFallbackSchema();
+long currentTimeK = System.currentTimeMillis();
 
     for (Long shipmentId : enrichmentShipmentIds) {
       Map<String, Object> dbRecord = dbResults.get(shipmentId);
@@ -167,22 +164,19 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
         if (fallbackRecord == null) {
           continue;
         }
-
         enrichedBatch.add(fallbackRecord);
       } else {
         GenericRecord finalRecord = new GenericData.Record(outputSchema);
         Map<String, Object> finalJson = new HashMap<>(dbRecord);
-        // Handle Avro-specific conversions (BigDecimal, etc.)
-        finalJson.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));
-
+                finalJson.replaceAll((key, value) -> AvroBigDecimalUtil.processMySQLData(value, key, outputSchema));
         finalJson.forEach((key, value) -> {
           if (outputSchema.getField(key) != null) {
             finalRecord.put(key, value);
           }
         });
-
         finalRecord.put("op", operation);
         finalRecord.put("ts_ms_kafka", tsMsKafka);
+finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched records
         enrichedBatch.add(finalRecord);
       }
     }
@@ -193,31 +187,24 @@ public class BatchProcessor extends RichFlatMapFunction<GenericRecord, GenericRe
     GenericRecord valueRecord = (GenericRecord) kafkaRecord.get("after");
     GenericRecord fallbackRecord = new GenericData.Record(fallbackSchema);
 
-    // Get existing custom info if present
-    GenericRecord existingCustom = (GenericRecord) kafkaRecord.get("custom");
-    Integer currentRetries = existingCustom != null && existingCustom.get("fallbackRetryCounter") != null ? 
-        (Integer) existingCustom.get("fallbackRetryCounter") : 0;
+    // Create custom record according to schema
+    Schema customSchema = fallbackSchema.getField("custom").schema().getTypes().get(1);
+    GenericRecord customRecord = new GenericData.Record(customSchema);
+    customRecord.put("flag", AppConstants.NO_DB_RECORD_FLAG);
+    customRecord.put("fallbackRetryCounter", 1);
 
-    if (currentRetries >= Config.getMaxFallbackRetries()) {
-        LOGGER.warn("Max retries reached for shipment ID: {}, operation: {}. Dropping record.", shipmentId, operation);
-      return null;
-    }
-
-    // Reuse fallbackRecord for setting custom fields
+    // Set the basic fields
     fallbackRecord.put("op", operation);
     fallbackRecord.put("ts_ms", tsMsKafka);
-    fallbackRecord.put("custom", Map.of(
-        "flag", AppConstants.NO_DB_RECORD_FLAG,
-        "fallbackRetryCounter", currentRetries + 1
-    ));
+    fallbackRecord.put("custom", customRecord);
 
     // Create value record
     boolean isDelete = "d".equals(operation);
     String fieldName = isDelete ? "before" : "after";
 
     GenericRecord value = createFallbackValue(
-        fallbackSchema.getField(fieldName).schema().getTypes().get(1),
-        shipmentId, 
+        fallbackSchema.getField("before").schema().getTypes().get(1),
+        shipmentId,
         valueRecord.get("created_at").toString()
     );
 

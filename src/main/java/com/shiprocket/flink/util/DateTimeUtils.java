@@ -26,7 +26,7 @@ public final class DateTimeUtils {
 
     public static boolean isRecent(String dateTimeStr) {
         try {
-            LocalDateTime dateTime = LocalDateTime.parse(dateTimeStr, ISO_FORMATTER);
+            LocalDateTime dateTime = LocalDateTime.parse(dateTimeStr, HUMAN_FORMATTER);
             ZonedDateTime createdAt = dateTime.atZone(IST_ZONE);
             ZonedDateTime threshold = ZonedDateTime.now(IST_ZONE).minusDays(RECORD_AGE_LIMIT_DAYS);
             return createdAt.isAfter(threshold);

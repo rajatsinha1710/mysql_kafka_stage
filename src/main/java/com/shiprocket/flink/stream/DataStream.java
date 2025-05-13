@@ -26,12 +26,21 @@ import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.admin.ListTopicsResult;
+import java.util.Collections;
+import java.util.concurrent.ExecutionException;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 
+// Add these imports at the top
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
+import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.avro.AvroSchema;
 
 public class DataStream {
 
@@ -72,11 +81,14 @@ public class DataStream {
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);
             Schema outputSchema = getOutputSchema();
             
+// Ensure fallback topic exists before proceeding
+            createTopicIfNotExists(bootstrapServers, fallbackTopic, 1, (short) 1);
+
             // Set up primary stream 
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryStream = 
                 setupStream(env, inputTopic, schemaRegistryUrl, bootstrapServers, groupId, false);
 
-            // Set up fallback stream 
+            // Set up fallback stream (now we know it exists) 
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackStream = 
                 setupStream(env, fallbackTopic, schemaRegistryUrl, bootstrapServers, groupId + "-fallback", true);
 
@@ -88,6 +100,7 @@ public class DataStream {
                 .setParallelism(1)
                 .returns(new GenericRecordAvroTypeInfo(outputSchema));
 
+            Schema fallbackSchema = getFallbackSchema();
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackEnrichedStream = fallbackStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
@@ -99,7 +112,7 @@ public class DataStream {
             org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> enrichedStream = primaryEnrichedStream
                 .union(fallbackEnrichedStream);
 
-            Schema fallbackSchema = getFallbackSchema();
+
             // Dynamic single filtering
             KafkaSink<GenericRecord> mainSink = KafkaSink.<GenericRecord>builder()
                 .setBootstrapServers(bootstrapServers)
@@ -151,6 +164,7 @@ public class DataStream {
             .setStartingOffsets(getStartingOffsets())
             .setProperty("enable.auto.commit", "true")
             .setProperty("auto.commit.interval.ms", "5000")
+.setProperty("partition.discovery.interval.ms", "10000") // Add partition discovery
             .setValueOnlyDeserializer(ConfluentRegistryAvroDeserializationSchema.forGeneric(schema, schemaRegistryUrl))
             .build();
 
@@ -189,8 +203,8 @@ public class DataStream {
 
     private static @Nullable Properties loadProperties() throws IOException {
         Properties properties = new Properties();
-        try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("consumer.properties")) {
-            if (input == null) {
+        try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("application.properties")) {
+if (input == null) {
                 System.out.println("Sorry, unable to find consumer.properties");
                 return null;
             }
@@ -213,6 +227,45 @@ public class DataStream {
                 return OffsetsInitializer.latest();
             default:
                 return OffsetsInitializer.committedOffsets(OffsetResetStrategy.EARLIEST);
+        }
+    }
+
+        private static void createTopicIfNotExists(String bootstrapServers, String topicName, int partitions, short replicationFactor) {
+        Properties props = new Properties();
+        props.put("bootstrap.servers", bootstrapServers);
+        
+        try (AdminClient adminClient = AdminClient.create(props)) {
+            ListTopicsResult topics = adminClient.listTopics();
+            boolean topicExists = topics.names().get().contains(topicName);
+            
+            if (!topicExists) {
+                LOGGER.info("Topic {} does not exist. Creating it now...", topicName);
+                NewTopic newTopic = new NewTopic(topicName, partitions, replicationFactor);
+                adminClient.createTopics(Collections.singleton(newTopic)).all().get();
+
+                // Register schema for new topic
+                Schema fallbackSchema = getFallbackSchema();
+                registerSchema(Config.getSchemaRegistryUrl(), topicName + "-value", fallbackSchema);
+                
+                LOGGER.info("Topic {} created successfully with schema", topicName);
+            } else {
+                LOGGER.info("Topic {} already exists", topicName);
+            }
+        } catch (ExecutionException | InterruptedException e) {
+            LOGGER.error("Error creating topic {}: {}", topicName, e.getMessage());
+            throw new RuntimeException("Failed to create topic " + topicName, e);
+        }
+    }
+
+    private static void registerSchema(String schemaRegistryUrl, String subject, Schema schema) {
+        try {
+            SchemaRegistryClient schemaRegistryClient = new CachedSchemaRegistryClient(schemaRegistryUrl, 10);
+AvroSchema parsedSchema = new AvroSchema(schema);
+            schemaRegistryClient.register(subject, parsedSchema);
+            LOGGER.info("Schema registered successfully for subject: {}", subject);
+        } catch (IOException | RestClientException e) {
+            LOGGER.error("Error registering schema for subject {}: {}", subject, e.getMessage());
+            throw new RuntimeException("Failed to register schema for " + subject, e);
         }
     }
 }

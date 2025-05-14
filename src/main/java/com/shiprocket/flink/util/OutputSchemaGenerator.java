@@ -15,7 +15,11 @@ public class OutputSchemaGenerator {
       "shipments", "s_",
       "orders", "o_",
       "awbs", "a_",
-      "awb_rates", "ar_"
+      "awb_rates", "ar_",
+      "awb_metadata", "am_",
+      "channels", "ch_",
+      "base_channels", "bch_",
+      "couriers", "co_"
   );
 
   public static void main(String[] args) throws Exception {
@@ -35,6 +39,8 @@ public class OutputSchemaGenerator {
 
     // Adding additional metadata fields
     allFields.add(new Field("op", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING)), null, JsonProperties.NULL_VALUE));
+    allFields.add(new Field("awbs_source", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING)), null, JsonProperties.NULL_VALUE));
+    allFields.add(new Field("couriers_source", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING)), null, JsonProperties.NULL_VALUE));
     allFields.add(new Field("ts_ms_kafka", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "Kafka event timestamp", JsonProperties.NULL_VALUE));
     allFields.add(new Field("ts_ms_system", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "System processing timestamp", JsonProperties.NULL_VALUE));
 
@@ -88,6 +94,10 @@ public class OutputSchemaGenerator {
       case "orders": return FieldConstants.ORDERS_TABLE_FIELDS;
       case "awbs": return FieldConstants.AWBS_TABLE_FIELDS;
       case "awb_rates": return FieldConstants.AWB_RATES_TABLE_FIELDS;
+      case "awb_metadata": return FieldConstants.AWB_METADATA_TABLE_FIELDS;
+      case "channels": return FieldConstants.CHANNELS_TABLE_FIELDS;
+      case "base_channels": return FieldConstants.BASE_CHANNELS_TABLE_FIELDS;
+      case "couriers": return FieldConstants.COURIERS_TABLE_FIELDS;
       default: return new ArrayList<>();
     }
   }

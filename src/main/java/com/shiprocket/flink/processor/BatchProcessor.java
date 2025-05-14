@@ -113,7 +113,7 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
 
     enrichmentShipmentIds.removeAll(deletedShipmentIds);
 
-    LOGGER.warn("Shipment Ids (with duplicates) in batch size {}. Unique Deleted Ids: {}, Enrichment Ids: {}", batch.size(), deletedShipmentIds, enrichmentShipmentIds);
+    LOGGER.warn("Shipment Ids (with duplicates) in batch size {}. Unique Deleted Ids: {}, Enrichment Ids Size: {}", batch.size(), deletedShipmentIds, enrichmentShipmentIds.size());
 
     // Single DB call passing all shipment IDs --- Removed From the Loop
     Map<Long, Map<String, Object>> dbResults = MysqlQueryUtil.queryForBatchEnrichment(enrichmentShipmentIds, useFallback);

@@ -132,7 +132,7 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
   private static void addEnrichShipments(KeyedProcessFunction<Long, GenericRecord, GenericRecord>.Context ctx, Set<Long> enrichmentShipmentIds, Map<Long, Map<String, Object>> dbResults,
       Map<Long, GenericRecord> shipmentIdToRecord, Schema outputSchema, boolean useFallback) {
     Schema fallbackSchema = SchemaUtil.getFallbackSchema();
-long currentTimeK = System.currentTimeMillis();
+    long currentTimeK = System.currentTimeMillis();
 
     for (Long shipmentId : enrichmentShipmentIds) {
       Map<String, Object> dbRecord = dbResults.get(shipmentId);
@@ -160,8 +160,8 @@ long currentTimeK = System.currentTimeMillis();
           }
         });
         finalRecord.put("op", operation);
-        finalRecord.put("ts_ms_kafka", tsMsKafka);
-finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched records
+        finalRecord.put("ts_ms_source_kafka", tsMsKafka);
+finalRecord.put("ts_ms_merged_kafka", currentTimeK); // Only add for enriched records
        // enrichedBatch.add(finalRecord);
         ctx.output(mainOutput, finalRecord);
       }
@@ -204,7 +204,6 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
 
     // Create value record
     boolean isDelete = "d".equals(operation);
-    String fieldName = isDelete ? "before" : "after";
 
     GenericRecord value = createFallbackValue(
         fallbackSchema.getField("before").schema().getTypes().get(1),
@@ -234,7 +233,13 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
       if (kafkaRecord == null) continue;
 
       Long tsMsKafka = (Long) kafkaRecord.get("ts_ms");
-      GenericRecord valueRecord =  (GenericRecord) kafkaRecord.get("after");
+      GenericRecord valueRecord =  (GenericRecord) kafkaRecord.get("before"); // changed from "after" to "before"
+
+      if (valueRecord == null) { // added null check
+        LOGGER.warn("Delete record missing 'before' data for shipment ID: {}", shipmentId);
+        continue;
+    }
+
       String createdAt = valueRecord.get("created_at") !=null ? valueRecord.get("created_at").toString()
           .replace("T", " ").replace("Z", "") : null;
 
@@ -242,7 +247,7 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
       deleteRecord.put("s_id", shipmentId);
       deleteRecord.put("s_created_at", createdAt);
       deleteRecord.put("op", "d");
-      deleteRecord.put("ts_ms_kafka", tsMsKafka);
+      deleteRecord.put("ts_ms_source_kafka", tsMsKafka);
 
      // enrichedBatch.add(deleteRecord);
       ctx.output(mainOutput, deleteRecord);

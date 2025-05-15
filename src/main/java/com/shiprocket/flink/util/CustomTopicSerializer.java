@@ -56,9 +56,10 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
     String selectedTopic;
     byte[] valueBytes;
 
-    GenericRecord custom = (GenericRecord) element.get("custom");
+
+    GenericRecord custom = element.hasField("custom") ? (GenericRecord) element.get("custom") : null;
     String customFlag = custom != null && custom.get("flag") != null ? custom.get("flag").toString() : null;
-    Object keyField = null;
+    Object keyField;
     if(AppConstants.NO_DB_RECORD_FLAG.equals(customFlag)) {
       selectedTopic = fallBackTopic;
       valueBytes = fallBackSchema.serialize(element);

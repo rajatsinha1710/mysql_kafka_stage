@@ -240,10 +240,11 @@
       {
         "name": "a_shipment_id",
         "type": [
-          "int",
-          "null"
+          "null",
+
+          "long"
         ],
-        "default": 0
+        "default": null
       },
       {
         "name": "a_applied_weight_amount",
@@ -437,7 +438,7 @@
         "default": null
       },
       {
-        "name": "ts_ms_kafka",
+        "name": "ts_ms_source_kafka",
         "type": [
           "null",
           "long"
@@ -446,7 +447,7 @@
         "default": null
       },
       {
-        "name": "ts_ms_system",
+        "name": "ts_ms_merged_kafka",
         "type": [
           "null",
           "long"

@@ -234,7 +234,13 @@ finalRecord.put("merged_topic_ts_ms", currentTimeK); // Only add for enriched re
       if (kafkaRecord == null) continue;
 
       Long tsMsKafka = (Long) kafkaRecord.get("ts_ms");
-      GenericRecord valueRecord =  (GenericRecord) kafkaRecord.get("after");
+      GenericRecord valueRecord =  (GenericRecord) kafkaRecord.get("before"); // changed from "after" to "before"
+
+      if (valueRecord == null) { // added null check
+        LOGGER.warn("Delete record missing 'before' data for shipment ID: {}", shipmentId);
+        continue;
+    }
+
       String createdAt = valueRecord.get("created_at") !=null ? valueRecord.get("created_at").toString()
           .replace("T", " ").replace("Z", "") : null;
 

@@ -240,10 +240,11 @@
       {
         "name": "a_shipment_id",
         "type": [
-          "int",
-          "null"
+          "null",
+          
+          "long"
         ],
-        "default": 0
+        "default": null
       },
       {
         "name": "a_applied_weight_amount",
@@ -421,6 +422,35 @@
         "default": null
       },
       {
+        "name": "custom",
+        "type": [
+          "null",
+          {
+            "type": "record",
+            "name": "custom",
+            "fields": [
+              {
+                "name": "flag",
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "default": null
+              },
+              {
+                "name": "fallbackRetryCounter",
+                "type": [
+                  "null",
+                  "int"
+                ],
+                "default": null
+              }
+            ]
+          }
+        ],
+        "default": null
+      },
+      {
         "name": "awbs_source",
         "type": [
           "null",
@@ -446,7 +476,7 @@
         "default": null
       },
       {
-        "name": "ts_ms_system",
+        "name": "merged_topic_ts_ms",
         "type": [
           "null",
           "long"

@@ -42,7 +42,7 @@ public class OutputSchemaGenerator {
     allFields.add(new Field("awbs_source", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING)), null, JsonProperties.NULL_VALUE));
     allFields.add(new Field("couriers_source", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.STRING)), null, JsonProperties.NULL_VALUE));
     allFields.add(new Field("ts_ms_kafka", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "Kafka event timestamp", JsonProperties.NULL_VALUE));
-    allFields.add(new Field("ts_ms_system", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "System processing timestamp", JsonProperties.NULL_VALUE));
+    allFields.add(new Field("merged_topic_ts_ms", Schema.createUnion(Schema.create(Schema.Type.NULL), Schema.create(Schema.Type.LONG)), "System processing timestamp", JsonProperties.NULL_VALUE));
 
     Schema outputSchema = Schema.createRecord("OutputRecord", null, "com.shiprocket.flink", false);
     outputSchema.setFields(allFields);

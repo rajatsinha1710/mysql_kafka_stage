@@ -241,7 +241,7 @@
         "name": "a_shipment_id",
         "type": [
           "null",
-          
+
           "long"
         ],
         "default": null
@@ -422,35 +422,6 @@
         "default": null
       },
       {
-        "name": "custom",
-        "type": [
-          "null",
-          {
-            "type": "record",
-            "name": "custom",
-            "fields": [
-              {
-                "name": "flag",
-                "type": [
-                  "null",
-                  "string"
-                ],
-                "default": null
-              },
-              {
-                "name": "fallbackRetryCounter",
-                "type": [
-                  "null",
-                  "int"
-                ],
-                "default": null
-              }
-            ]
-          }
-        ],
-        "default": null
-      },
-      {
         "name": "awbs_source",
         "type": [
           "null",
@@ -467,7 +438,7 @@
         "default": null
       },
       {
-        "name": "ts_ms_kafka",
+        "name": "ts_ms_source_kafka",
         "type": [
           "null",
           "long"
@@ -476,7 +447,7 @@
         "default": null
       },
       {
-        "name": "merged_topic_ts_ms",
+        "name": "ts_ms_merged_kafka",
         "type": [
           "null",
           "long"

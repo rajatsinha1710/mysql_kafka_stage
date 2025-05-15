@@ -19,7 +19,7 @@ public class StaticData {
 
     if(outputSchema == null) {
       try {
-        String outputSchemaString = readFileFromResources("outputSchema_final.avsc");
+        String outputSchemaString = readFileFromResources("outputSchema.avsc");
         outputSchema = new Schema.Parser().parse(outputSchemaString);
       } catch (Exception e) {
         LOGGER.error("Failed to load output Avro schema", e);

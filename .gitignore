@@ -11,6 +11,8 @@ dependency-reduced-pom.xml
 buildNumber.properties
 !**/src/main/**/target/
 !**/src/test/**/target/
+.env
+*.env
 
 # IntelliJ IDEA
 .idea/
@@ -46,6 +48,4 @@ build/
 
 
 # Application Properties
-src/main/resources/application.properties
-src/main/resources/application-*.properties
-!src/main/resources/application-example.properties
+!src/main/resources/application.properties

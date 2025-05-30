@@ -69,6 +69,9 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
        keyField = element.get("before") !=null ? ((GenericRecord) element.get("before")).get("id") : null;
      }
     } else {
+      if(element.get("s_created_at") == null){
+        return null;
+      }
       long ts = DateTimeUtils.getEpochMillis(element.get("s_created_at").toString());
       if (ts == -1) {
         return null; // Invalid timestamp, drop the record

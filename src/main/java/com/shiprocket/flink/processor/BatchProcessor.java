@@ -5,6 +5,9 @@ import com.shiprocket.flink.util.AvroBigDecimalUtil;
 import com.shiprocket.flink.util.MysqlQueryUtil;
 import com.shiprocket.flink.util.SchemaUtil;
 import java.sql.SQLException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -239,12 +242,15 @@ finalRecord.put("ts_ms_merged_kafka", currentTimeK); // Only add for enriched re
         LOGGER.warn("Delete record missing 'before' data for shipment ID: {}", shipmentId);
         continue;
     }
-
+      // Set to current time so that pinot upsert deletes it
+      DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+      String updatedAtNow = ZonedDateTime.now(ZoneId.of("Asia/Kolkata")).format(formatter);
       String createdAt = valueRecord.get("created_at") !=null ? valueRecord.get("created_at").toString()
           .replace("T", " ").replace("Z", "") : null;
 
       GenericRecord deleteRecord = new GenericData.Record(outputSchema);
       deleteRecord.put("s_id", shipmentId);
+      deleteRecord.put("s_updated_at", updatedAtNow);
       deleteRecord.put("s_created_at", createdAt);
       deleteRecord.put("op", "d");
       deleteRecord.put("ts_ms_source_kafka", tsMsKafka);

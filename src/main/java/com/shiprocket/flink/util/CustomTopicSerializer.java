@@ -6,15 +6,10 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroSerializationSchema;
 import java.time.ZonedDateTime;
-import java.nio.ByteBuffer;
-import org.apache.avro.util.Utf8;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.shiprocket.flink.constants.AppConstants;
 
 public class CustomTopicSerializer implements KafkaRecordSerializationSchema<GenericRecord> {
-  private static final Logger LOGGER = LoggerFactory.getLogger(CustomTopicSerializer.class.getName());
 
   private final String fallBackTopic;
   private final String topicD0D2;

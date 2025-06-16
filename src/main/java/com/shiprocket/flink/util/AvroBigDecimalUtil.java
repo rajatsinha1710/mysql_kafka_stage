@@ -97,7 +97,7 @@ public class AvroBigDecimalUtil {
 
         } else if (value instanceof java.time.LocalDateTime) {
             return ((java.time.LocalDateTime) value)
-                .atZone(ZoneId.systemDefault())
+                .atZone(ZoneId.of("UTC"))
                 .toInstant()
                 .toEpochMilli();
         } else {

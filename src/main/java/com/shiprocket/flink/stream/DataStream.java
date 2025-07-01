@@ -1,8 +1,8 @@
 package com.shiprocket.flink.stream;
 
 import com.shiprocket.flink.config.Config;
-import com.shiprocket.flink.processor.BatchProcessor;
-import com.shiprocket.flink.util.CustomTopicSerializer;
+import com.shiprocket.flink.processor.ShipmentsBatchProcessor;
+import com.shiprocket.flink.util.ShipmentsTopicSerializer;
 import com.shiprocket.flink.util.SchemaUtil;
 import com.shiprocket.flink.util.StreamUtils;
 import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
@@ -82,21 +82,21 @@ public class DataStream {
             SingleOutputStreamOperator<GenericRecord> mainSO = primaryStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
-                .process(new BatchProcessor(false))
+                .process(new ShipmentsBatchProcessor(false))
                 .setParallelism(2);
 
             // Get side outputs
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = mainSO.getSideOutput(BatchProcessor.mainOutput);
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream = mainSO.getSideOutput(BatchProcessor.fallOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream = mainSO.getSideOutput(ShipmentsBatchProcessor.mainOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream = mainSO.getSideOutput(ShipmentsBatchProcessor.fallOutput);
 
             SingleOutputStreamOperator<GenericRecord> fallbackSO = fallbackStream
                 .filter(StreamUtils::isValidRecentRecord)
                 .keyBy(StreamUtils::getKeyFromRecord)
-                .process(new BatchProcessor(true))
+                .process(new ShipmentsBatchProcessor(true))
                 .setParallelism(2);
 
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream2 = fallbackSO.getSideOutput(BatchProcessor.mainOutput);
-            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream2 = fallbackSO.getSideOutput(BatchProcessor.fallOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> primaryEnrichedStream2 = fallbackSO.getSideOutput(ShipmentsBatchProcessor.mainOutput);
+            org.apache.flink.streaming.api.datastream.DataStream<GenericRecord> fallbackFilteredStream2 = fallbackSO.getSideOutput(ShipmentsBatchProcessor.fallOutput);
 
             Schema fallbackSchema = getFallbackSchema();
 
@@ -129,7 +129,7 @@ public class DataStream {
         KafkaSink<GenericRecord> mainSink = KafkaSink.<GenericRecord>builder()
             .setBootstrapServers(bootstrapServers)
             .setRecordSerializer(
-                new CustomTopicSerializer(
+                new ShipmentsTopicSerializer(
                     fallbackTopic,
                     outputTopic_1,
                     outputTopic_2,
@@ -182,13 +182,13 @@ public class DataStream {
         Properties properties = new Properties();
         try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("application.properties")) {
             if (input == null) {
-                System.out.println("Sorry, unable to find consumer.properties");
+                System.out.println("Sorry, unable to find application.properties");
                 return null;
             }
             properties.load(input);
-            LOGGER.info("Properties loaded: " + properties.toString());
+            LOGGER.info("Test properties loaded: " + properties.toString());
         } catch (IOException e) {
-            LOGGER.error("Error loading properties: " + e.getMessage());
+            LOGGER.error("Error loading test properties: " + e.getMessage());
             throw e;
         }
         return properties;

@@ -1,0 +1,41 @@
+{
+  "type": "record",
+  "name": "NDRFallback",
+  "fields": [
+    {
+      "name": "before",
+      "type": ["null", {
+        "type": "record",
+        "name": "NDRValue",
+        "fields": [
+          {"name": "id", "type": ["null", "long"], "default": null},
+          {"name": "ndr_raised_at", "type": ["null", "string"], "default": null}
+        ]
+      }],
+      "default": null
+    },
+    {
+      "name": "after",
+      "type": ["null", "NDRValue"],
+      "default": null
+    },
+    {
+      "name": "custom",
+      "type": [
+        "null",
+        {
+          "type": "record",
+          "name": "NDRCustom",
+          "fields": [
+            {"name": "flag", "type": "string"},
+            {"name": "fallbackRetryCounter", "type": "int"},
+            {"name": "ndrId", "type": "long"}
+          ]
+        }
+      ]
+    },
+    {"name": "op", "type": ["null", "string"]},
+    {"name": "ts_ms_source_kafka", "type": ["null", "long"]},
+    {"name": "ts_ms_merged_kafka", "type": ["null", "long"]}
+  ]
+} 

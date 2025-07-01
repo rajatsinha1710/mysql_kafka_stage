@@ -1,6 +1,7 @@
 package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.db.HikariCPManager;
+import com.shiprocket.flink.config.Config;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -16,11 +17,35 @@ import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class MysqlQueryUtil {
+/**
+ * Utility class for shipments database queries
+ */
+public class ShipmentsQueryUtil {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(MysqlQueryUtil.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(ShipmentsQueryUtil.class.getName());
     private static final DataSource primaryDataSource = HikariCPManager.getPrimaryDataSource();
     private static final DataSource fallbackDataSource = HikariCPManager.getFallbackDataSource();
+
+    /**
+     * Get the database schema name from configuration
+     * Defaults to 'multichannel' if not configured
+     */
+    private static String getDatabaseSchema() {
+        try {
+            // Try to get schema from database URL
+            String dbUrl = Config.getPrimaryDbUrl();
+            if (dbUrl != null && dbUrl.contains("/")) {
+                String dbName = dbUrl.substring(dbUrl.lastIndexOf("/") + 1);
+                if (dbName.contains("?")) {
+                    dbName = dbName.substring(0, dbName.indexOf("?"));
+                }
+                return dbName;
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Could not extract database schema from URL, using default: {}", e.getMessage());
+        }
+        return "multichannel"; // Default fallback
+    }
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
     public static Map<Long, Map<String, Object>> queryForBatchEnrichment(Set<Long> shipmentIds, boolean useFallback)
@@ -31,6 +56,8 @@ public class MysqlQueryUtil {
         if (shipmentIds.isEmpty()) return results;
 
         String placeholders = shipmentIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        String schema = getDatabaseSchema();
+        
         String query = "SELECT \n"
             + "    shipments.id AS s_id,\n"
             + "    shipments.order_id AS s_order_id,\n"
@@ -98,32 +125,32 @@ public class MysqlQueryUtil {
             + "        ELSE 'Unknown'\n"
             + "    END AS couriers_source\n"
             + "\n"
-            + "FROM multichannel.shipments shipments\n"
-            + "LEFT JOIN multichannel.awbs awbs\n"
+            + "FROM " + schema + ".shipments shipments\n"
+            + "LEFT JOIN " + schema + ".awbs awbs\n"
             + "  ON shipments.id = awbs.shipment_id\n"
             + " AND shipments.awb = awbs.awb_code\n"
-            + "LEFT JOIN multichannel.ownkey_awbs ownkey_awbs\n"
+            + "LEFT JOIN " + schema + ".ownkey_awbs ownkey_awbs\n"
             + "  ON shipments.id = ownkey_awbs.shipment_id\n"
             + " AND shipments.awb = ownkey_awbs.awb_code\n"
-            + "LEFT JOIN multichannel.orders orders\n"
+            + "LEFT JOIN " + schema + ".orders orders\n"
             + "  ON shipments.order_id = orders.id\n"
-            + "LEFT JOIN multichannel.channels channels\n"
+            + "LEFT JOIN " + schema + ".channels channels\n"
             + "  ON channels.id = orders.channel_id\n"
             + " AND orders.company_id = channels.company_id\n"
-            + "LEFT JOIN multichannel.base_channels base_channels\n"
+            + "LEFT JOIN " + schema + ".base_channels base_channels\n"
             + "  ON channels.base_channel_code = base_channels.code\n"
-            + "LEFT JOIN multichannel.awb_rates awb_rates\n"
+            + "LEFT JOIN " + schema + ".awb_rates awb_rates\n"
             + "  ON awb_rates.awb_code = shipments.awb\n"
             + " AND awb_rates.awb_id = awbs.id\n"
-            + "LEFT JOIN multichannel.couriers couriers\n"
+            + "LEFT JOIN " + schema + ".couriers couriers\n"
             + "  ON couriers.id = shipments.sr_courier_id\n"
-            + "LEFT JOIN multichannel.ownkey_couriers ownkey_couriers\n"
+            + "LEFT JOIN " + schema + ".ownkey_couriers ownkey_couriers\n"
             + "  ON ownkey_couriers.id = shipments.sr_courier_id\n"
-            + "LEFT JOIN multichannel.awb_metadata awb_metadata\n"
+            + "LEFT JOIN " + schema + ".awb_metadata awb_metadata\n"
             + "  ON awb_metadata.awb_code = awbs.awb_code\n"
             + "  WHERE shipments.id IN (" + placeholders + ");";
 
-        LOGGER.info("Querying DB for " + shipmentIds.size() + " shipments");
+        LOGGER.info("Querying DB for " + shipmentIds.size() + " shipments using schema: " + schema);
 
         long startTime = System.currentTimeMillis();
 

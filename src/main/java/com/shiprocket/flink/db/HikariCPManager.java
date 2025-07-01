@@ -6,6 +6,9 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+
 public class HikariCPManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(HikariCPManager.class.getName());
     private static final HikariDataSource primaryDataSource;
@@ -57,5 +60,16 @@ public class HikariCPManager {
 
     public static HikariDataSource getFallbackDataSource() {
         return fallbackDataSource;
+    }
+
+    /**
+     * Get connection from appropriate data source
+     * @param useFallback if true, use fallback data source, otherwise use primary
+     * @return Connection from the selected data source
+     * @throws SQLException if connection cannot be established
+     */
+    public static Connection getConnection(boolean useFallback) throws SQLException {
+        HikariDataSource dataSource = useFallback ? fallbackDataSource : primaryDataSource;
+        return dataSource.getConnection();
     }
 }

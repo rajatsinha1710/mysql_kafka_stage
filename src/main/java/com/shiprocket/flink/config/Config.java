@@ -17,9 +17,9 @@ public class Config {
                 throw new RuntimeException("application.properties not found");
             }
             props.load(input);
-            LOGGER.info("Application properties loaded successfully");
+            LOGGER.info("Application test properties loaded successfully");
         } catch (IOException e) {
-            throw new RuntimeException("Failed to load application properties", e);
+            throw new RuntimeException("Failed to load application test properties", e);
         }
         return props;
     }
@@ -101,5 +101,14 @@ public class Config {
 
     public static String getKafkaStartingOffset() {
         return properties.getProperty("kafka.starting.offset", "COMMITTED");
+    }
+
+    // Flink Configuration
+    public static long getCheckpointIntervalMs() {
+        return Long.parseLong(properties.getProperty("flink.checkpoint.interval.ms", "60000"));
+    }
+
+    public static int getParallelism() {
+        return Integer.parseInt(properties.getProperty("flink.parallelism", "2"));
     }
 }

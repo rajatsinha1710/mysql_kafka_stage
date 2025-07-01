@@ -2,7 +2,7 @@ package com.shiprocket.flink.processor;
 
 import com.shiprocket.flink.constants.AppConstants;
 import com.shiprocket.flink.util.AvroBigDecimalUtil;
-import com.shiprocket.flink.util.MysqlQueryUtil;
+import com.shiprocket.flink.util.ShipmentsQueryUtil;
 import com.shiprocket.flink.util.SchemaUtil;
 import java.sql.SQLException;
 import java.time.ZoneId;
@@ -39,8 +39,12 @@ import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 import static com.shiprocket.flink.util.DateTimeUtils.formatDateTime;
 
 
-public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, GenericRecord> {
-  private static final Logger LOGGER = LoggerFactory.getLogger(BatchProcessor.class.getName());
+/**
+ * Batch processor for shipments pipeline
+ * Processes shipments in batches for efficient database operations
+ */
+public class ShipmentsBatchProcessor extends KeyedProcessFunction<Long, GenericRecord, GenericRecord> {
+  private static final Logger LOGGER = LoggerFactory.getLogger(ShipmentsBatchProcessor.class.getName());
 
   private static final int BATCH_SIZE_LIMIT = AppConstants.BATCH_SIZE_LIMIT;
   private static final long TIMEOUT_LIMIT_MS = AppConstants.BATCH_TIMEOUT_MS;
@@ -60,11 +64,11 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
 
   private boolean useFallback = false;
 
-  public BatchProcessor() {
+  public ShipmentsBatchProcessor() {
 
   }
 
-  public BatchProcessor(boolean useFallback) {
+  public ShipmentsBatchProcessor(boolean useFallback) {
     this.useFallback = useFallback;
   }
 
@@ -119,7 +123,7 @@ public class BatchProcessor extends KeyedProcessFunction<Long, GenericRecord, Ge
     LOGGER.warn("Shipment Ids (with duplicates) in batch size {}. Unique Deleted Ids: {}, Enrichment Ids Size: {}", batch.size(), deletedShipmentIds, enrichmentShipmentIds.size());
 
     // Single DB call passing all shipment IDs --- Removed From the Loop
-    Map<Long, Map<String, Object>> dbResults = MysqlQueryUtil.queryForBatchEnrichment(enrichmentShipmentIds, useFallback);
+    Map<Long, Map<String, Object>> dbResults = ShipmentsQueryUtil.queryForBatchEnrichment(enrichmentShipmentIds, useFallback);
 
     long processStartTime = System.currentTimeMillis();
 
@@ -242,7 +246,7 @@ finalRecord.put("ts_ms_merged_kafka", currentTimeK); // Only add for enriched re
         LOGGER.warn("Delete record missing 'before' data for shipment ID: {}", shipmentId);
         continue;
     }
-      // Set to current time so that pinot upsert deletes it
+      // Set to current time so that multichannel upsert deletes it
       DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
       String updatedAtNow = ZonedDateTime.now(ZoneId.of("Asia/Kolkata")).format(formatter);
       String createdAt = valueRecord.get("created_at") !=null ? valueRecord.get("created_at").toString()

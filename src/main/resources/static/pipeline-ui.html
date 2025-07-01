@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShipRocket Flink Pipeline Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            font-weight: 300;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .tabs {
+            display: flex;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #ecf0f1;
+        }
+
+        .tab {
+            padding: 15px 30px;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+            font-weight: 500;
+        }
+
+        .tab.active {
+            border-bottom-color: #3498db;
+            color: #3498db;
+        }
+
+        .tab:hover {
+            background-color: #f8f9fa;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .pipeline-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .pipeline-card {
+            background: white;
+            border: 1px solid #e1e8ed;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.08);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .pipeline-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+        }
+
+        .pipeline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #ecf0f1;
+        }
+
+        .pipeline-name {
+            font-size: 1.3em;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+
+        .pipeline-status {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+
+        .status-enabled {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .status-disabled {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .pipeline-details {
+            color: #6c757d;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+
+        .btn-primary {
+            background-color: #3498db;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background-color: #2980b9;
+        }
+
+        .btn-secondary {
+            background-color: #95a5a6;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background-color: #7f8c8d;
+        }
+
+        .btn-danger {
+            background-color: #e74c3c;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background-color: #c0392b;
+        }
+
+        .btn-success {
+            background-color: #27ae60;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background-color: #229954;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+            color: #2c3e50;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: border-color 0.3s ease;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .alert {
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+            border: 1px solid transparent;
+        }
+
+        .alert-info {
+            background-color: #d1ecf1;
+            border-color: #bee5eb;
+            color: #0c5460;
+        }
+
+        .alert-success {
+            background-color: #d4edda;
+            border-color: #c3e6cb;
+            color: #155724;
+        }
+
+        .alert-warning {
+            background-color: #fff3cd;
+            border-color: #ffeaa7;
+            color: #856404;
+        }
+
+        .alert-danger {
+            background-color: #f8d7da;
+            border-color: #f5c6cb;
+            color: #721c24;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+
+        .code-block {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            overflow-x: auto;
+            margin: 20px 0;
+        }
+
+        .help-text {
+            background-color: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 0 5px 5px 0;
+        }
+
+        .help-text h4 {
+            margin-bottom: 10px;
+            color: #1976d2;
+        }
+
+        .help-text ul {
+            margin-left: 20px;
+        }
+
+        .help-text li {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>ShipRocket Flink Pipeline Manager</h1>
+            <p>Manage and monitor your data processing pipelines</p>
+        </div>
+
+        <div class="content">
+            <div class="tabs">
+                <div class="tab active" onclick="showTab('overview')">Overview</div>
+                <div class="tab" onclick="showTab('pipelines')">Pipelines</div>
+                <div class="tab" onclick="showTab('create')">Create Pipeline</div>
+                <div class="tab" onclick="showTab('help')">Help</div>
+            </div>
+
+            <!-- Overview Tab -->
+            <div id="overview" class="tab-content active">
+                <h2>Pipeline Overview</h2>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number">3</div>
+                        <div class="stat-label">Total Pipelines</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">1</div>
+                        <div class="stat-label">Running</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">1</div>
+                        <div class="stat-label">Stopped</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">100%</div>
+                        <div class="stat-label">Health</div>
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn btn-success" onclick="executeAllPipelines()">Execute All</button>
+                    <button class="btn btn-secondary" onclick="refreshPipelines()">Refresh</button>
+                </div>
+
+                <div class="help-text">
+                    <h4>Quick Start</h4>
+                    <ul>
+                        <li><strong>NDR Pipeline:</strong> Processes Non-Delivery Report data with complex business logic</li>
+                        <li><strong>Shipments Pipeline:</strong> Processes shipment data with delivery time routing</li>
+                        <li>Use the "Execute" button to run individual pipelines</li>
+                        <li>Use "Execute All" to run all pipelines simultaneously</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Pipelines Tab -->
+            <div id="pipelines" class="tab-content">
+                <h2>Pipeline Management</h2>
+                <div id="pipelineList" class="pipeline-grid">
+                    <!-- Pipeline cards will be loaded here -->
+                </div>
+            </div>
+
+            <!-- Create Pipeline Tab -->
+            <div id="create" class="tab-content">
+                <h2>Create New Pipeline</h2>
+                
+                <div class="help-text">
+                    <h4>Pipeline Creation Guide</h4>
+                    <p>To create a new pipeline:</p>
+                    <ol>
+                        <li>Create a new Java class extending <code>AbstractPipeline</code></li>
+                        <li>Add the pipeline type to <code>PipelineType</code> enum</li>
+                        <li>Update <code>PipelineManager</code> to handle the new pipeline</li>
+                        <li>Configure settings in <code>application.properties</code></li>
+                    </ol>
+                </div>
+
+                <div class="code-block">
+// Example Pipeline Class
+public class MyNewPipeline extends AbstractPipeline {
+    
+    @Override
+    public void execute(StreamExecutionEnvironment env, String[] args) throws Exception {
+        // Get configuration from application.properties
+        String inputTopic = Config.getInputTopic();
+        String outputTopic = Config.getOutputTopicD0D2();
+        
+        // Your pipeline logic here
+        DataStream<GenericRecord> inputStream = setupKafkaSource(env, inputTopic, getGroupId(), false);
+        // Process the stream...
+    }
+    
+    @Override
+    protected CustomTopicSerializer createTopicSerializer(
+            String fallbackTopic, String[] outputTopics, 
+            Schema fallbackSchema, Schema outputSchema) {
+        return new CustomTopicSerializer(fallbackTopic, outputTopics, fallbackSchema, outputSchema);
+    }
+}
+                </div>
+            </div>
+
+            <!-- Help Tab -->
+            <div id="help" class="tab-content">
+                <h2>Help & Documentation</h2>
+                
+                <div class="help-text">
+                    <h4>Running Pipelines</h4>
+                    <ul>
+                        <li><strong>Command Line:</strong> <code>java -jar target/flink-pipeline-1.0.0.jar [pipeline]</code></li>
+                        <li><strong>Script:</strong> <code>./run.sh [pipeline]</code></li>
+                        <li><strong>Available pipelines:</strong> <code>all</code>, <code>ndr</code>, <code>shipments</code></li>
+                    </ul>
+                </div>
+
+                <div class="help-text">
+                    <h4>Configuration</h4>
+                    <ul>
+                        <li>All configuration is in <code>application.properties</code></li>
+                        <li>Kafka settings: bootstrap servers, schema registry, topics</li>
+                        <li>Database settings: primary and fallback database connections</li>
+                        <li>Flink settings: parallelism, checkpoint interval</li>
+                    </ul>
+                </div>
+
+                <div class="help-text">
+                    <h4>Troubleshooting</h4>
+                    <ul>
+                        <li>Check Java version (requires Java 11+)</li>
+                        <li>Verify Kafka and database connectivity</li>
+                        <li>Check application logs for detailed error messages</li>
+                        <li>Ensure all required topics exist in Kafka</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showTab(tabName) {
+            // Hide all tab contents
+            const tabContents = document.querySelectorAll('.tab-content');
+            tabContents.forEach(content => content.classList.remove('active'));
+            
+            // Remove active class from all tabs
+            const tabs = document.querySelectorAll('.tab');
+            tabs.forEach(tab => tab.classList.remove('active'));
+            
+            // Show selected tab content
+            document.getElementById(tabName).classList.add('active');
+            
+            // Add active class to clicked tab
+            event.target.classList.add('active');
+        }
+
+        function refreshPipelines() {
+            // Simulate loading pipelines
+            const pipelineList = document.getElementById('pipelineList');
+            pipelineList.innerHTML = `
+                <div class="pipeline-card">
+                    <div class="pipeline-header">
+                        <div class="pipeline-name">ndr</div>
+                        <div class="pipeline-status status-enabled">Enabled</div>
+                    </div>
+                    <div class="pipeline-details">
+                        <strong>Description:</strong> NDR (Non-Delivery Report) Pipeline<br>
+                        <strong>Class:</strong> com.shiprocket.flink.pipeline.NDRPipeline<br>
+                        <strong>Status:</strong> Running
+                    </div>
+                    <div class="button-group" style="margin-top: 15px;">
+                        <button class="btn btn-primary" onclick="executePipeline('ndr')">Execute</button>
+                        <button class="btn btn-secondary" onclick="showPipelineInfo('ndr')">Info</button>
+                    </div>
+                </div>
+                
+                <div class="pipeline-card">
+                    <div class="pipeline-header">
+                        <div class="pipeline-name">shipments</div>
+                        <div class="pipeline-status status-enabled">Enabled</div>
+                    </div>
+                    <div class="pipeline-details">
+                        <strong>Description:</strong> Shipments Pipeline<br>
+                        <strong>Class:</strong> com.shiprocket.flink.pipeline.ShipmentsPipeline<br>
+                        <strong>Status:</strong> Stopped
+                    </div>
+                    <div class="button-group" style="margin-top: 15px;">
+                        <button class="btn btn-primary" onclick="executePipeline('shipments')">Execute</button>
+                        <button class="btn btn-secondary" onclick="showPipelineInfo('shipments')">Info</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function executePipeline(pipelineName) {
+            showAlert(`Executing pipeline: ${pipelineName}`, 'info');
+        }
+
+        function showPipelineInfo(pipelineName) {
+            const info = pipelineName === 'ndr' 
+                ? 'NDR Pipeline processes Non-Delivery Report data with complex business logic including multi-attempt processing, status mapping, and buyer/seller interaction tracking.'
+                : 'Shipments Pipeline processes shipment data with comprehensive enrichment including status tracking, courier information, payment methods, and zone classification.';
+            
+            showAlert(info, 'info');
+        }
+
+        function executeAllPipelines() {
+            showAlert('Executing all pipelines...', 'info');
+        }
+
+        function showAlert(message, type) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type}`;
+            alertDiv.textContent = message;
+            
+            const content = document.querySelector('.content');
+            content.insertBefore(alertDiv, content.firstChild);
+            
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+
+        // Load initial pipeline list
+        refreshPipelines();
+    </script>
+</body>
+</html> 

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<configuration>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <charset>utf-8</charset>
+      <Pattern>[%p] [%X{BATCH-ID}] [%thread] %d{yyyy-MM-dd_HH:mm:ss.SSS} %c %m%n</Pattern>
+    </encoder>
+  </appender>
+
+  <!-- Keep external libraries at warn level to reduce noise -->
+  <logger name="org.apache.kafka" level="warn"/>
+  <logger name="org.apache.flink" level="warn"/>
+  <logger name="org.apache.hadoop" level="warn"/>
+  <logger name="org.apache.zookeeper" level="warn"/>
+  <logger name="org.apache.curator" level="warn"/>
+  <logger name="io.netty" level="warn"/>
+  <logger name="com.zaxxer.hikari" level="warn"/>
+  
+  <!-- Suppress Flink metrics warnings specifically -->
+  <logger name="org.apache.flink.metrics.MetricGroup" level="ERROR"/>
+
+  <!-- Debug logging for troubleshooting -->
+  <logger name="com.shiprocket.flink" level="INFO"/>
+  
+  <!-- Enable WARN level for NDR processor to see problematic IDs -->
+  <logger name="com.shiprocket.flink.processor.NDRBatchProcessor" level="WARN"/>
+  
+  <!-- Enable INFO level for NDR topic serializer to see routing -->
+  <logger name="com.shiprocket.flink.util.NDRTopicSerializer" level="INFO"/>
+  
+  <!-- Enable DEBUG for specific components when needed -->
+  <logger name="com.shiprocket.flink.util.DateTimeUtils" level="WARN"/>
+
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration> 

@@ -5,6 +5,7 @@ import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
 import java.io.InputStream;
 import org.apache.avro.Schema;
+import org.apache.avro.SchemaBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,10 +30,65 @@ public class SchemaUtil {
   }
 
   public static Schema getFallbackSchema() {
-    try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("fallbackSchema.avsc")) {
+    try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("shipmentsFallbackSchema.avsc")) {
       return new Schema.Parser().parse(input);
     } catch (IOException e) {
       throw new RuntimeException("Failed to load fallback schema", e);
     }
+  }
+
+  public static Schema getNDRFallbackSchema() {
+    try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("ndrFallbackSchema.avsc")) {
+      if (input != null) {
+        return new Schema.Parser().parse(input);
+      } else {
+        // Return default NDR fallback schema if file not found
+        return createDefaultNDRFallbackSchema();
+      }
+    } catch (IOException e) {
+      LOGGER.warn("Failed to load NDR fallback schema file, using default: {}", e.getMessage());
+      return createDefaultNDRFallbackSchema();
+    }
+  }
+
+  public static Schema getNDRInputSchema(String inputTopic) {
+    try {
+      // Get schema registry URL from configuration
+      String schemaRegistryUrl = com.shiprocket.flink.config.Config.getSchemaRegistryUrl();
+      if (schemaRegistryUrl == null || schemaRegistryUrl.trim().isEmpty()) {
+        LOGGER.warn("Schema Registry URL not configured, using default NDR input schema");
+        return createDefaultNDRInputSchema();
+      }
+      
+      // Fetch schema from Schema Registry using inputTopic-value pattern
+      CachedSchemaRegistryClient schemaRegistryClient = new CachedSchemaRegistryClient(schemaRegistryUrl, 10);
+      String subject = inputTopic + "-value";
+      Schema inputSchema = new Schema.Parser().parse(schemaRegistryClient.getLatestSchemaMetadata(subject).getSchema());
+      LOGGER.info("NDR Input Schema fetched from Schema Registry for subject: {}", subject);
+      return inputSchema;
+    } catch (Exception e) {
+      LOGGER.warn("Failed to fetch NDR input schema from Schema Registry for topic {}, using default: {}", inputTopic, e.getMessage());
+      return createDefaultNDRInputSchema();
+    }
+  }
+
+  private static Schema createDefaultNDRFallbackSchema() {
+    return SchemaBuilder.record("NDRFallback")
+      .fields()
+      .requiredString("custom")
+      .optionalString("op")
+      .optionalLong("ts_ms_source_kafka")
+      .optionalLong("ts_ms_merged_kafka")
+      .endRecord();
+  }
+
+  private static Schema createDefaultNDRInputSchema() {
+    return SchemaBuilder.record("NDRInput")
+      .fields()
+      .optionalString("before")
+      .optionalString("after")
+      .optionalString("op")
+      .optionalLong("ts_ms")
+      .endRecord();
   }
 }

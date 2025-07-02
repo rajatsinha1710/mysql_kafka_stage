@@ -51,7 +51,7 @@ build/
 src/main/resources/application-*.properties
 
 META-INF/
-test_serial_ndr_query.py
-run.sh
-requirements.txt
-production-env-template.txt
+./test_serial_ndr_query.py
+./run.sh
+./requirements.txt
+./production-env-template.txt

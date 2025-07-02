@@ -8,7 +8,6 @@ import com.shiprocket.flink.stream.DataStream;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaBuilder;
 
-import static com.shiprocket.flink.util.FileUtil.readFileFromResources;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,7 +15,7 @@ import java.io.InputStream;
 public class StaticData {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DataStream.class.getName());
-  private static Schema outputSchema;
+  
 
   public static Schema getOutputSchema() {
     try (InputStream inputStream = StaticData.class.getClassLoader().getResourceAsStream("shipmentsOutputSchema.avsc")) {

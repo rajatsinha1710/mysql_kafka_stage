@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Pipeline manager for executing different types of pipelines
- * Uses application-prod.properties for configuration
+ * Uses application.properties for configuration
  */
 public class PipelineManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(PipelineManager.class);

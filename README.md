@@ -166,7 +166,7 @@ Failed Records → Fallback Topics → Error Logging → Monitoring
 ## ⚙️ Configuration
 
 ### **Main Configuration File**
-`src/main/resources/application-prod.properties`
+`src/main/resources/application.properties`
 
 ### **Kafka Configuration**
 ```properties
@@ -269,7 +269,7 @@ src/main/java/com/shiprocket/flink/
 └── Main.java                # Application entry point
 
 src/main/resources/
-├── application-prod.properties    # Main configuration
+├── application.properties    # Main configuration
 ├── logback.xml              # Logging configuration
 ├── *.avsc                   # Avro schemas
 └── static/                  # Static resources
@@ -361,8 +361,8 @@ mvn clean package
 ### **Production Deployment**
 ```bash
 # 1. Configure production settings
-cp application-prod.properties application-prod.properties
-# Edit application-prod.properties with production values
+cp application.properties application.properties
+# Edit application.properties with production values
 
 # 2. Build production JAR
 mvn clean package -DskipTests
@@ -461,7 +461,7 @@ The load testing script provides comprehensive metrics:
 ```
 
 ### **Configuration Files**
-- `application-prod.properties`: Main application configuration
+- `application.properties`: Main application configuration
 - `logback.xml`: Logging configuration
 - `*.avsc`: Avro schema definitions
 
@@ -480,7 +480,7 @@ The load testing script provides comprehensive metrics:
 mysql -h your-host -u your-user -p your-database
 
 # Verify connection pool settings
-# Check application-prod.properties for correct database URLs
+# Check application.properties for correct database URLs
 ```
 
 #### **2. Kafka Connection Issues**

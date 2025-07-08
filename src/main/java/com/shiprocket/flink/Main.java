@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * Main application class for ShipRocket Flink Pipeline Framework
- * Uses application-prod.properties for configuration
+ * Uses application.properties for configuration
  */
 public class Main {
     private static final Logger LOGGER = LoggerFactory.getLogger(Main.class);
@@ -139,7 +139,7 @@ public class Main {
         System.out.println("  java -jar flink-pipeline.jar shipments");
         System.out.println();
         System.out.println("Configuration:");
-        System.out.println("  Configuration is loaded from application-prod.properties");
+        System.out.println("  Configuration is loaded from application.properties");
         System.out.println("  Environment variables can be used to override configuration values");
     }
 

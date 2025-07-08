@@ -12,9 +12,9 @@ public class Config {
 
     private static Properties loadProperties() {
         Properties props = new Properties();
-        try (InputStream input = Config.class.getClassLoader().getResourceAsStream("application-prod.properties")) {
+        try (InputStream input = Config.class.getClassLoader().getResourceAsStream("application.properties")) {
             if (input == null) {
-                throw new RuntimeException("application-prod.properties not found");
+                throw new RuntimeException("application.properties not found");
             }
             props.load(input);
             LOGGER.info("Application test properties loaded successfully");

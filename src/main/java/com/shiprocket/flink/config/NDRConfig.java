@@ -15,9 +15,9 @@ public class NDRConfig {
 
     private static Properties loadProperties() {
         Properties props = new Properties();
-        try (InputStream input = NDRConfig.class.getClassLoader().getResourceAsStream("application.properties")) {
+        try (InputStream input = NDRConfig.class.getClassLoader().getResourceAsStream("application-prod.properties")) {
             if (input == null) {
-                throw new RuntimeException("application.properties not found");
+                throw new RuntimeException("application-prod.properties not found");
             }
             props.load(input);
             LOGGER.info("NDR Application properties loaded successfully");
@@ -36,12 +36,8 @@ public class NDRConfig {
         return properties.getProperty("ndr.topic.fallback", "ndr-fallback-topic");
     }
 
-    public static String getNDROutputTopicD0D2() {
-        return properties.getProperty("ndr.topic.output.d0d2", "ndr-output-d0d2-topic");
-    }
-
-    public static String getNDROutputTopicD3D7() {
-        return properties.getProperty("ndr.topic.output.d3d7", "ndr-output-d3d7-topic");
+    public static String getNDROutputTopicD0D7() {
+        return properties.getProperty("ndr.topic.output.d0d7", "ndr-output-d0d7-topic");
     }
 
     public static String getNDROutputTopicD8D15() {
@@ -52,7 +48,15 @@ public class NDRConfig {
         return properties.getProperty("ndr.topic.output.d16d30", "ndr-output-d16d30-topic");
     }
 
-    // Keep the old method for backward compatibility
+    // Legacy methods for backward compatibility
+    public static String getNDROutputTopicD0D2() {
+        return getNDROutputTopicD0D7(); // Map to D0D7 for backward compatibility
+    }
+
+    public static String getNDROutputTopicD3D7() {
+        return getNDROutputTopicD0D7(); // Map to D0D7 for backward compatibility
+    }
+
     public static String getNDROutputTopic() {
         return properties.getProperty("ndr.topic.output", "ndr-output-topic");
     }

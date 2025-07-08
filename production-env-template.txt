@@ -1,0 +1,45 @@
+# Production Environment Configuration Template
+# Copy this content to .env.production and update with your actual values
+
+# Kafka Configuration
+KAFKA_BOOTSTRAP_SERVERS=your-kafka-cluster:9092
+SCHEMA_REGISTRY_URL=your-schema-registry:8081
+
+# NDR Pipeline Configuration
+NDR_KAFKA_TOPIC_INPUT=source_multichannel_avro_deb3.multichannel.ndr_history
+NDR_KAFKA_GROUP_ID=ndr-flink-production-group
+NDR_KAFKA_TOPIC_FALLBACK=ndr-fallback-production
+NDR_KAFKA_TOPIC_OUTPUT_D0D2=ndr-output-d0d2-production
+NDR_KAFKA_TOPIC_OUTPUT_D3D7=ndr-output-d3d7-production
+NDR_KAFKA_TOPIC_OUTPUT_D8D15=ndr-output-d8d15-production
+NDR_KAFKA_TOPIC_OUTPUT_D16D30=ndr-output-d16d30-production
+
+# Parallelism Configuration
+NDR_PARALLELISM=6
+NDR_MAX_PARALLELISM=10
+
+# Database Configuration
+PRIMARY_DB_HOST=your-primary-db-host
+PRIMARY_DB_PORT=3306
+PRIMARY_DB_NAME=multichannel
+PRIMARY_DB_USERNAME=your-db-username
+PRIMARY_DB_PASSWORD=your-db-password
+PRIMARY_DB_POOL_SIZE=10
+
+FALLBACK_DB_HOST=your-fallback-db-host
+FALLBACK_DB_PORT=3306
+FALLBACK_DB_NAME=multichannel
+FALLBACK_DB_USERNAME=your-db-username
+FALLBACK_DB_PASSWORD=your-db-password
+FALLBACK_DB_POOL_SIZE=5
+
+# Flink Configuration
+FLINK_PARALLELISM=4
+FLINK_CHECKPOINT_INTERVAL_MS=60000
+KAFKA_STARTING_OFFSET=COMMITTED
+
+# Processing Configuration
+NDR_BATCH_SIZE_LIMIT=100
+NDR_BATCH_TIMEOUT_MS=30000
+NDR_MAX_FALLBACK_RETRIES=3
+MAX_FALLBACK_RETRIES=3 

@@ -15,9 +15,9 @@ public class KafkaConfig {
 
     private static Properties loadProperties() {
         Properties props = new Properties();
-        try (InputStream input = KafkaConfig.class.getClassLoader().getResourceAsStream("application.properties")) {
+        try (InputStream input = KafkaConfig.class.getClassLoader().getResourceAsStream("application-prod.properties")) {
             if (input == null) {
-                throw new RuntimeException("application.properties not found");
+                throw new RuntimeException("application-prod.properties not found");
             }
             props.load(input);
             LOGGER.info("Kafka configuration properties loaded successfully");

@@ -23,40 +23,34 @@ public class NDRTopicSerializer implements KafkaRecordSerializationSchema<Generi
     private static final Logger LOGGER = LoggerFactory.getLogger(NDRTopicSerializer.class);
 
     private final String fallBackTopic;
-    private final String topicD0D2;
-    private final String topicD3D7;
+    private final String topicD0D7;
     private final String topicD8D15;
     private final String topicD16D30;
 
     private final ConfluentRegistryAvroSerializationSchema<GenericRecord> fallBackSchema;
-    private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD0D2;
-    private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD3D7;
+    private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD0D7;
     private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD8D15;
     private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD16D30;
 
     public NDRTopicSerializer(
             String fallBackTopic,
-            String topicD0D2,
-            String topicD3D7,
+            String topicD0D7,
             String topicD8D15,
             String topicD16D30,
             ConfluentRegistryAvroSerializationSchema<GenericRecord> fallBackSchema,
-            ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD0D2,
-            ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD3D7,
+            ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD0D7,
             ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD8D15,
             ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD16D30) {
         this.fallBackTopic = fallBackTopic;
-        this.topicD0D2 = topicD0D2;
-        this.topicD3D7 = topicD3D7;
+        this.topicD0D7 = topicD0D7;
         this.topicD8D15 = topicD8D15;
         this.topicD16D30 = topicD16D30;
         this.fallBackSchema = fallBackSchema;
-        this.schemaD0D2 = schemaD0D2;
-        this.schemaD3D7 = schemaD3D7;
+        this.schemaD0D7 = schemaD0D7;
         this.schemaD8D15 = schemaD8D15;
         this.schemaD16D30 = schemaD16D30;
-        LOGGER.info("NDRTopicSerializer initialized with fallback topic: {}, output topics: D0D2={}, D3D7={}, D8D15={}, D16D30={}", 
-                   fallBackTopic, topicD0D2, topicD3D7, topicD8D15, topicD16D30);
+        LOGGER.info("NDRTopicSerializer initialized with fallback topic: {}, output topics: D0D7={}, D8D15={}, D16D30={}", 
+                   fallBackTopic, topicD0D7, topicD8D15, topicD16D30);
     }
 
     @Override
@@ -106,13 +100,10 @@ public class NDRTopicSerializer implements KafkaRecordSerializationSchema<Generi
             long ageMillis = now - ts;
             long ageDays = ageMillis / 86400000;
 
-            // Route based on age (same logic as ShipmentsTopicSerializer)
-            if (ageDays <= 2) {
-                selectedTopic = topicD0D2;
-                valueBytes = schemaD0D2.serialize(element);
-            } else if (ageDays <= 7) {
-                selectedTopic = topicD3D7;
-                valueBytes = schemaD3D7.serialize(element);
+            // Updated routing logic: d0_d7 first, then d8d15, d16d30
+            if (ageDays <= 7) {
+                selectedTopic = topicD0D7;
+                valueBytes = schemaD0D7.serialize(element);
             } else if (ageDays <= 15) {
                 selectedTopic = topicD8D15;
                 valueBytes = schemaD8D15.serialize(element);

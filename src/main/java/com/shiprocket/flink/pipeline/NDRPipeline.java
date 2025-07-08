@@ -38,8 +38,7 @@ public class NDRPipeline extends AbstractPipeline {
         
         String inputTopic = NDRConfig.getNDRInputTopic();
         String fallbackTopic = NDRConfig.getNDRFallbackTopic();
-        String outputTopicD0D2 = NDRConfig.getNDROutputTopicD0D2();
-        String outputTopicD3D7 = NDRConfig.getNDROutputTopicD3D7();
+        String outputTopicD0D7 = NDRConfig.getNDROutputTopicD0D7();
         String outputTopicD8D15 = NDRConfig.getNDROutputTopicD8D15();
         String outputTopicD16D30 = NDRConfig.getNDROutputTopicD16D30();
         String groupId = NDRConfig.getNDRKafkaGroupId();
@@ -79,11 +78,10 @@ public class NDRPipeline extends AbstractPipeline {
         DataStream<GenericRecord> primaryEnrichedStream2 = fallbackSO.getSideOutput(NDRBatchProcessor.mainOutput);
         DataStream<GenericRecord> fallbackFilteredStream2 = fallbackSO.getSideOutput(NDRBatchProcessor.fallOutput);
         
-        // Create sink with date-wise routing
+        // Create sink with updated date-wise routing
         KafkaSink<GenericRecord> mainSink = createNDRKafkaSink(
             fallbackTopic, 
-            outputTopicD0D2,
-            outputTopicD3D7,
+            outputTopicD0D7,
             outputTopicD8D15,
             outputTopicD16D30,
             fallbackSchema, 
@@ -114,15 +112,13 @@ public class NDRPipeline extends AbstractPipeline {
     @Override
     public KafkaSink<GenericRecord> setupOutputSink() {
         String fallbackTopic = NDRConfig.getNDRFallbackTopic();
-        String outputTopicD0D2 = NDRConfig.getNDROutputTopicD0D2();
-        String outputTopicD3D7 = NDRConfig.getNDROutputTopicD3D7();
+        String outputTopicD0D7 = NDRConfig.getNDROutputTopicD0D7();
         String outputTopicD8D15 = NDRConfig.getNDROutputTopicD8D15();
         String outputTopicD16D30 = NDRConfig.getNDROutputTopicD16D30();
         
         return createNDRKafkaSink(
             fallbackTopic, 
-            outputTopicD0D2,
-            outputTopicD3D7,
+            outputTopicD0D7,
             outputTopicD8D15,
             outputTopicD16D30,
             getNDRFallbackSchema(), 
@@ -131,24 +127,21 @@ public class NDRPipeline extends AbstractPipeline {
     }
     
     /**
-     * Create NDR-specific Kafka sink with date-wise routing
+     * Create NDR-specific Kafka sink with updated date-wise routing
      */
     private KafkaSink<GenericRecord> createNDRKafkaSink(String fallbackTopic, 
-                                                       String outputTopicD0D2,
-                                                       String outputTopicD3D7,
+                                                       String outputTopicD0D7,
                                                        String outputTopicD8D15,
                                                        String outputTopicD16D30,
                                                        Schema fallbackSchema, 
                                                        Schema outputSchema) {
         NDRTopicSerializer serializer = new NDRTopicSerializer(
             fallbackTopic,
-            outputTopicD0D2,
-            outputTopicD3D7,
+            outputTopicD0D7,
             outputTopicD8D15,
             outputTopicD16D30,
             getSchema(fallbackTopic, fallbackSchema),
-            getSchema(outputTopicD0D2, outputSchema),
-            getSchema(outputTopicD3D7, outputSchema),
+            getSchema(outputTopicD0D7, outputSchema),
             getSchema(outputTopicD8D15, outputSchema),
             getSchema(outputTopicD16D30, outputSchema)
         );

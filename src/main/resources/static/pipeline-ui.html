@@ -390,7 +390,7 @@
                         <li>Create a new Java class extending <code>AbstractPipeline</code></li>
                         <li>Add the pipeline type to <code>PipelineType</code> enum</li>
                         <li>Update <code>PipelineManager</code> to handle the new pipeline</li>
-                        <li>Configure settings in <code>application.properties</code></li>
+                        <li>Configure settings in <code>application-prod.properties</code></li>
                     </ol>
                 </div>
 
@@ -400,7 +400,7 @@ public class MyNewPipeline extends AbstractPipeline {
     
     @Override
     public void execute(StreamExecutionEnvironment env, String[] args) throws Exception {
-        // Get configuration from application.properties
+        // Get configuration from application-prod.properties
         String inputTopic = Config.getInputTopic();
         String outputTopic = Config.getOutputTopicD0D2();
         
@@ -435,7 +435,7 @@ public class MyNewPipeline extends AbstractPipeline {
                 <div class="help-text">
                     <h4>Configuration</h4>
                     <ul>
-                        <li>All configuration is in <code>application.properties</code></li>
+                        <li>All configuration is in <code>application-prod.properties</code></li>
                         <li>Kafka settings: bootstrap servers, schema registry, topics</li>
                         <li>Database settings: primary and fallback database connections</li>
                         <li>Flink settings: parallelism, checkpoint interval</li>

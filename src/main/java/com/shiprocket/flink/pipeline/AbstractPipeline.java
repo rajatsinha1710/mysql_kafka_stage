@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Abstract base class providing common functionality for all pipelines
- * Uses application.properties for configuration
+ * Uses application-prod.properties for configuration
  */
 public abstract class AbstractPipeline implements BasePipeline {
     

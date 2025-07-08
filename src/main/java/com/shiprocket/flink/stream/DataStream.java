@@ -180,9 +180,9 @@ public class DataStream {
 
     private static @Nullable Properties loadProperties() throws IOException {
         Properties properties = new Properties();
-        try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("application.properties")) {
+        try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("application-prod.properties")) {
             if (input == null) {
-                System.out.println("Sorry, unable to find application.properties");
+                System.out.println("Sorry, unable to find application-prod.properties");
                 return null;
             }
             properties.load(input);

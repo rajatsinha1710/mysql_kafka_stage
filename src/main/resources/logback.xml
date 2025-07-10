@@ -12,7 +12,6 @@
   <!-- Keep external libraries at warn level to reduce noise -->
   <logger name="org.apache.kafka" level="warn"/>
   <logger name="org.apache.flink" level="warn"/>
-  <logger name="org.apache.hadoop" level="warn"/>
   <logger name="org.apache.zookeeper" level="warn"/>
   <logger name="org.apache.curator" level="warn"/>
   <logger name="io.netty" level="warn"/>

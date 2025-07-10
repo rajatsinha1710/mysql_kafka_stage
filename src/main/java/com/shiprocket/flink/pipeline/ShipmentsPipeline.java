@@ -39,6 +39,10 @@ public class ShipmentsPipeline extends AbstractPipeline {
         Schema outputSchema = getOutputSchema();
         Schema fallbackSchema = getFallbackSchema();
         
+        // Calculate optimal parallelism for both streams
+        int primaryParallelism = calculateOptimalParallelism(inputTopic);
+        int fallbackParallelism = calculateOptimalParallelism(fallbackTopic);
+        
         // Set up primary stream
         DataStream<GenericRecord> primaryStream = setupKafkaSource(env, inputTopic, groupId, false);
         
@@ -50,7 +54,7 @@ public class ShipmentsPipeline extends AbstractPipeline {
             .filter(StreamUtils::isValidRecentRecord)
             .keyBy(StreamUtils::getKeyFromRecord)
             .process(new ShipmentsBatchProcessor(false))
-            .setParallelism(2);
+            .setParallelism(primaryParallelism);
         
         // Get side outputs from primary stream
         DataStream<GenericRecord> primaryEnrichedStream = mainSO.getSideOutput(ShipmentsBatchProcessor.mainOutput);
@@ -61,7 +65,7 @@ public class ShipmentsPipeline extends AbstractPipeline {
             .filter(StreamUtils::isValidRecentRecord)
             .keyBy(StreamUtils::getKeyFromRecord)
             .process(new ShipmentsBatchProcessor(true))
-            .setParallelism(2);
+            .setParallelism(fallbackParallelism);
         
         // Get side outputs from fallback stream
         DataStream<GenericRecord> primaryEnrichedStream2 = fallbackSO.getSideOutput(ShipmentsBatchProcessor.mainOutput);
@@ -127,5 +131,57 @@ public class ShipmentsPipeline extends AbstractPipeline {
             getSchema(outputTopics[2], outputSchema),
             getSchema(outputTopics[3], outputSchema)
         );
+    }
+
+    /**
+     * Calculate optimal parallelism based on Kafka partition count
+     * This ensures we leverage all available Kafka partitions for maximum parallelism
+     */
+    private int calculateOptimalParallelism(String topic) {
+        org.apache.kafka.clients.admin.AdminClient adminClient = null;
+        try {
+            // Get configured parallelism and max parallelism limits
+            int configuredParallelism = Config.getShipmentsParallelism();
+            int maxParallelism = Config.getShipmentsMaxParallelism();
+            
+            // Create Kafka AdminClient to get partition count
+            java.util.Properties props = new java.util.Properties();
+            props.put(org.apache.kafka.clients.admin.AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+            props.put(org.apache.kafka.clients.admin.AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, "10000");
+            props.put(org.apache.kafka.clients.admin.AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "15000");
+            
+            adminClient = org.apache.kafka.clients.admin.AdminClient.create(props);
+            
+            // Get topic description
+            java.util.concurrent.Future<org.apache.kafka.clients.admin.TopicDescription> future = adminClient.describeTopics(java.util.Arrays.asList(topic)).values().get(topic);
+            org.apache.kafka.clients.admin.TopicDescription description = future.get();
+            int partitionCount = description.partitions().size();
+            
+            // Calculate optimal parallelism
+            int optimalParallelism = Math.min(configuredParallelism, partitionCount);
+            optimalParallelism = Math.min(optimalParallelism, maxParallelism);
+            
+            LOGGER.info("Topic '{}' has {} partitions. Configured parallelism: {}, Max parallelism: {}, Using: {}", 
+                       topic, partitionCount, configuredParallelism, maxParallelism, optimalParallelism);
+            
+            return optimalParallelism;
+            
+        } catch (java.util.concurrent.ExecutionException e) {
+            LOGGER.warn("Failed to get partition count for topic '{}' due to execution error: {}. Using configured parallelism: {}", 
+                       topic, e.getMessage(), Config.getShipmentsParallelism());
+            return Config.getShipmentsParallelism();
+        } catch (Exception e) {
+            LOGGER.warn("Failed to calculate optimal parallelism for topic '{}': {}. Using configured parallelism: {}", 
+                       topic, e.getMessage(), Config.getShipmentsParallelism());
+            return Config.getShipmentsParallelism();
+        } finally {
+            if (adminClient != null) {
+                try {
+                    adminClient.close();
+                } catch (Exception e) {
+                    LOGGER.warn("Error closing Kafka AdminClient: {}", e.getMessage());
+                }
+            }
+        }
     }
 } 

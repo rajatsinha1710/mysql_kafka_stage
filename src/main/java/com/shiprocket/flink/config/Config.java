@@ -111,4 +111,12 @@ public class Config {
     public static int getParallelism() {
         return Integer.parseInt(properties.getProperty("flink.parallelism", "2"));
     }
+
+    public static int getShipmentsParallelism() {
+        return Integer.parseInt(properties.getProperty("shipments.parallelism", "2"));
+    }
+    
+    public static int getShipmentsMaxParallelism() {
+        return Integer.parseInt(properties.getProperty("shipments.max.parallelism", "10"));
+    }
 }

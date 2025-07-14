@@ -6,6 +6,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 
+/**
+ * Comprehensive Configuration Manager
+ * Handles all configuration for database, kafka, flink, and other settings
+ */
 public class Config {
     private static final Logger LOGGER = LoggerFactory.getLogger(Config.class);
     private static final Properties properties = loadProperties();
@@ -65,7 +69,10 @@ public class Config {
         return false;
     }
 
-    // Kafka Config
+    // ============================================================================
+    // KAFKA CONFIGURATION
+    // ============================================================================
+    
     public static String getKafkaBootstrapServers() {
         return properties.getProperty("kafka.bootstrap.servers");
     }
@@ -78,43 +85,122 @@ public class Config {
         return properties.getProperty("kafka.group.id");
     }
 
-    // DB Config
+    public static String getKafkaStartingOffset() {
+        return properties.getProperty("kafka.starting.offset", "COMMITTED");
+    }
+
+    // ============================================================================
+    // DATABASE CONFIGURATION
+    // ============================================================================
+    
+    /**
+     * Get database URL for a specific pipeline
+     * @param pipelineName pipeline name (e.g., "ndr", "shipments")
+     * @param isPrimary true for primary DB, false for fallback
+     * @return database URL
+     */
+    public static String getDatabaseUrl(String pipelineName, boolean isPrimary) {
+        String prefix = isPrimary ? "primary" : "fallback";
+        String key = pipelineName + "." + prefix + ".db.url";
+        String defaultValue = isPrimary ? "primary.db.url" : "fallback.db.url";
+        return properties.getProperty(key, properties.getProperty(defaultValue));
+    }
+
+    /**
+     * Get database username for a specific pipeline
+     * @param pipelineName pipeline name (e.g., "ndr", "shipments")
+     * @param isPrimary true for primary DB, false for fallback
+     * @return database username
+     */
+    public static String getDatabaseUsername(String pipelineName, boolean isPrimary) {
+        String prefix = isPrimary ? "primary" : "fallback";
+        String key = pipelineName + "." + prefix + ".db.username";
+        String defaultValue = isPrimary ? "primary.db.username" : "fallback.db.username";
+        return properties.getProperty(key, properties.getProperty(defaultValue));
+    }
+
+    /**
+     * Get database password for a specific pipeline
+     * @param pipelineName pipeline name (e.g., "ndr", "shipments")
+     * @param isPrimary true for primary DB, false for fallback
+     * @return database password
+     */
+    public static String getDatabasePassword(String pipelineName, boolean isPrimary) {
+        String prefix = isPrimary ? "primary" : "fallback";
+        String key = pipelineName + "." + prefix + ".db.password";
+        String defaultValue = isPrimary ? "primary.db.password" : "fallback.db.password";
+        return properties.getProperty(key, properties.getProperty(defaultValue));
+    }
+
+    /**
+     * Get database pool size for a specific pipeline
+     * @param pipelineName pipeline name (e.g., "ndr", "shipments")
+     * @param isPrimary true for primary DB, false for fallback
+     * @return database pool size
+     */
+    public static int getDatabasePoolSize(String pipelineName, boolean isPrimary) {
+        String prefix = isPrimary ? "primary" : "fallback";
+        String key = pipelineName + "." + prefix + ".db.pool.size";
+        String defaultValue = isPrimary ? "primary.db.pool.size" : "fallback.db.pool.size";
+        return Integer.parseInt(properties.getProperty(key, properties.getProperty(defaultValue, "5")));
+    }
+
+    /**
+     * Get database schema name from URL
+     * @param pipelineName pipeline name (e.g., "ndr", "shipments")
+     * @param isPrimary true for primary DB, false for fallback
+     * @return database schema name
+     */
+    public static String getDatabaseSchema(String pipelineName, boolean isPrimary) {
+        String url = getDatabaseUrl(pipelineName, isPrimary);
+        // Extract schema from JDBC URL: jdbc:mysql://host:port/schema
+        int lastSlashIndex = url.lastIndexOf('/');
+        if (lastSlashIndex != -1) {
+            String schemaWithParams = url.substring(lastSlashIndex + 1);
+            // Remove query parameters
+            int questionMarkIndex = schemaWithParams.indexOf('?');
+            if (questionMarkIndex != -1) {
+                return schemaWithParams.substring(0, questionMarkIndex);
+            }
+            return schemaWithParams;
+        }
+        return "multichannel"; // Default schema
+    }
+
+    // Legacy database methods for backward compatibility
     public static String getPrimaryDbUrl() {
-        return properties.getProperty("primary.db.url");
+        return getDatabaseUrl("default", true);
     }
 
     public static String getPrimaryDbUsername() {
-        return properties.getProperty("primary.db.username");
+        return getDatabaseUsername("default", true);
     }
 
     public static String getPrimaryDbPassword() {
-        return properties.getProperty("primary.db.password");
+        return getDatabasePassword("default", true);
     }
 
     public static int getPrimaryDbPoolSize() {
-        return Integer.parseInt(properties.getProperty("primary.db.pool.size", "5"));
+        return getDatabasePoolSize("default", true);
     }
 
     public static String getFallbackDbUrl() {
-        return properties.getProperty("fallback.db.url");
+        return getDatabaseUrl("default", false);
     }
 
     public static String getFallbackDbUsername() {
-        return properties.getProperty("fallback.db.username");
+        return getDatabaseUsername("default", false);
     }
 
     public static String getFallbackDbPassword() {
-        return properties.getProperty("fallback.db.password");
+        return getDatabasePassword("default", false);
     }
 
     public static int getFallbackDbPoolSize() {
-        return Integer.parseInt(properties.getProperty("fallback.db.pool.size", "3"));
+        return getDatabasePoolSize("default", false);
     }
 
-    public static int getMaxFallbackRetries() {
-        return Integer.parseInt(properties.getProperty("max.fallback.retries", "2"));
-    }
-
+    // Database connection retry configuration
     public static int getDBConnMaxRetries() {
         return Integer.parseInt(properties.getProperty("DB_conn_max_retries", "3"));
     }
@@ -123,7 +209,24 @@ public class Config {
         return Integer.parseInt(properties.getProperty("DB_conn_retry_interval", "100"));
     }
 
-    // Topic Config
+    public static int getMaxFallbackRetries() {
+        return Integer.parseInt(properties.getProperty("max.fallback.retries", "2"));
+    }
+
+    /**
+     * Get max fallback retries for a specific pipeline
+     * @param pipelineName pipeline name (e.g., "ndr", "shipments")
+     * @return max fallback retries
+     */
+    public static int getMaxFallbackRetries(String pipelineName) {
+        String key = pipelineName + ".max.fallback.retries";
+        return Integer.parseInt(properties.getProperty(key, properties.getProperty("max.fallback.retries", "2")));
+    }
+
+    // ============================================================================
+    // TOPIC CONFIGURATION
+    // ============================================================================
+    
     public static String getInputTopic() {
         return properties.getProperty("topic.input");
     }
@@ -148,11 +251,10 @@ public class Config {
         return properties.getProperty("topic.output.d16d30");
     }
 
-    public static String getKafkaStartingOffset() {
-        return properties.getProperty("kafka.starting.offset", "COMMITTED");
-    }
-
-    // Flink Configuration
+    // ============================================================================
+    // FLINK CONFIGURATION
+    // ============================================================================
+    
     public static long getCheckpointIntervalMs() {
         return Long.parseLong(properties.getProperty("flink.checkpoint.interval.ms", "60000"));
     }
@@ -161,21 +263,65 @@ public class Config {
         return Integer.parseInt(properties.getProperty("flink.parallelism", "2"));
     }
 
-    /**
-     * Get shipments parallelism - returns default value since shipments pipeline is not configured
-     * @return default parallelism value
-     */
     public static int getShipmentsParallelism() {
         LOGGER.warn("Shipments pipeline is not configured, returning default parallelism");
         return Integer.parseInt(properties.getProperty("flink.parallelism", "2"));
     }
     
-    /**
-     * Get shipments max parallelism - returns default value since shipments pipeline is not configured
-     * @return default max parallelism value
-     */
     public static int getShipmentsMaxParallelism() {
         LOGGER.warn("Shipments pipeline is not configured, returning default max parallelism");
         return Integer.parseInt(properties.getProperty("flink.parallelism", "2"));
+    }
+
+    // ============================================================================
+    // PIPELINE CONFIGURATION
+    // ============================================================================
+    
+    /**
+     * Check if NDR pipeline is enabled
+     * @return true if NDR pipeline is enabled
+     */
+    public static boolean isNDRPipelineEnabled() {
+        return Boolean.parseBoolean(properties.getProperty("pipeline.ndr.enabled", "true"));
+    }
+
+    /**
+     * Check if Shipments pipeline is enabled
+     * @return true if Shipments pipeline is enabled
+     */
+    public static boolean isShipmentsPipelineEnabled() {
+        return Boolean.parseBoolean(properties.getProperty("pipeline.shipments.enabled", "false"));
+    }
+
+    /**
+     * Get NDR input topic
+     * @return NDR input topic
+     */
+    public static String getNDRInputTopic() {
+        return properties.getProperty("ndr.input.topic", "ndr-input-topic");
+    }
+
+    /**
+     * Get NDR fallback topic
+     * @return NDR fallback topic
+     */
+    public static String getNDRFallbackTopic() {
+        return properties.getProperty("ndr.fallback.topic", "ndr-fallback-topic");
+    }
+
+    /**
+     * Get Shipments input topic
+     * @return Shipments input topic
+     */
+    public static String getShipmentsInputTopic() {
+        return properties.getProperty("shipments.input.topic", "shipments-input-topic");
+    }
+
+    /**
+     * Get Shipments fallback topic
+     * @return Shipments fallback topic
+     */
+    public static String getShipmentsFallbackTopic() {
+        return properties.getProperty("shipments.fallback.topic", "shipments-fallback-topic");
     }
 }

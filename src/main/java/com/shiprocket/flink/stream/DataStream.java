@@ -29,6 +29,7 @@ import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.apache.commons.lang3.StringUtils;
 
 import static com.shiprocket.flink.constants.StaticData.getOutputSchema;
 import static com.shiprocket.flink.util.SchemaUtil.getFallbackSchema;
@@ -141,8 +142,7 @@ public class DataStream {
             String inputTopic = Config.getInputTopic();
             String fallbackTopic = Config.getFallbackTopic();
             
-            return inputTopic != null && !inputTopic.isEmpty() && 
-                   fallbackTopic != null && !fallbackTopic.isEmpty();
+            return StringUtils.isNotEmpty(inputTopic) && StringUtils.isNotEmpty(fallbackTopic);
         } catch (Exception e) {
             LOGGER.warn("Error checking shipments pipeline configuration: {}", e.getMessage());
             return false;

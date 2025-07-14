@@ -65,5 +65,16 @@ else
     exit 1
 fi
 
+# Run NDR Database Test
+echo "📋 Running NDR Database Test..."
+java -Dtest.mode=true -cp /Users/rajatsinha/Desktop/mysql_kafka_stage/target/merged_stream_shipments_v1_final-1.20-SNAPSHOT.jar com.shiprocket.flink.test.NDRDatabaseTest
+
+if [ $? -eq 0 ]; then
+    echo "✅ NDR Database Test completed"
+else
+    echo "❌ NDR Database Test failed"
+    exit 1
+fi
+
 echo ""
 echo "🏁 All tests completed!" 

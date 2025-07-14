@@ -1,7 +1,7 @@
 package com.shiprocket.flink.util;
 
-import com.shiprocket.flink.db.MultiDatabaseManager;
-import com.shiprocket.flink.config.DatabaseConfig;
+import com.shiprocket.flink.db.HikariCPManager;
+import com.shiprocket.flink.config.Config;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -32,7 +32,7 @@ public class ShipmentsQueryUtil {
      * Uses default database configuration for shipments pipeline
      */
     private static String getDatabaseSchema() {
-        return DatabaseConfig.getDatabaseSchema(SHIPMENTS_PIPELINE, false);
+        return Config.getDatabaseSchema(SHIPMENTS_PIPELINE, false);
     }
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
@@ -141,9 +141,9 @@ public class ShipmentsQueryUtil {
 
         long startTime = System.currentTimeMillis();
 
-        // Use simple retry logic for database connection issues
+        // Use retry logic for database operations
         Map<Long, Map<String, Object>> result = SimpleDBConnectionHandler.executeWithRetry(() -> {
-            try (Connection connection = MultiDatabaseManager.getConnection(SHIPMENTS_PIPELINE, useFallback);
+            try (Connection connection = HikariCPManager.getConnection(useFallback);
                  PreparedStatement ps = connection.prepareStatement(query)) {
 
                 int idx = 1;
@@ -178,7 +178,7 @@ public class ShipmentsQueryUtil {
                 LOGGER.error("Database operation failed for shipments query: {}", e.getMessage());
                 throw new RuntimeException(e);
             }
-        }, "shipments", "queryForBatchEnrichment");
+        }, SHIPMENTS_PIPELINE, "queryForBatchEnrichment");
         LOGGER.info("Time Taken to Process DB call {} ms", System.currentTimeMillis() - startTime);
         
         return result;

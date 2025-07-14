@@ -1,6 +1,5 @@
 package com.shiprocket.flink.test;
 
-import com.shiprocket.flink.util.NDRQueryTester;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

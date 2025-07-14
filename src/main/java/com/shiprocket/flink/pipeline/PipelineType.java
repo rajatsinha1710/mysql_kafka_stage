@@ -52,19 +52,7 @@ public enum PipelineType {
      * @return true if available
      */
     public static boolean isAvailable(String name) {
-        PipelineType type = fromName(name);
-        if (type == null) {
-            return false;
-        }
-        
-        // Check if pipeline is configured and enabled
-        switch (type) {
-            case NDR:
-            case SHIPMENTS:
-                return true; // Both pipelines are available
-            default:
-                return false;
-        }
+        return fromName(name) != null;
     }
     
     /**
@@ -72,7 +60,7 @@ public enum PipelineType {
      * @return array of available pipeline types
      */
     public static PipelineType[] getAvailablePipelines() {
-        return new PipelineType[]{NDR, SHIPMENTS};
+        return values();
     }
     
     @Override

@@ -1,7 +1,7 @@
-package com.shiprocket.flink.util;
+package com.shiprocket.flink.test;
 
 import com.shiprocket.flink.db.MultiDatabaseManager;
-import com.shiprocket.flink.test.TestDatabaseConfig;
+import com.shiprocket.flink.util.OptimizedNDRQueryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

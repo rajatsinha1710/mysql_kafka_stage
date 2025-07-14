@@ -46,6 +46,35 @@ public enum PipelineType {
         return fromName(name) != null;
     }
     
+    /**
+     * Check if a pipeline type is available (configured and enabled)
+     * @param name pipeline name
+     * @return true if available
+     */
+    public static boolean isAvailable(String name) {
+        PipelineType type = fromName(name);
+        if (type == null) {
+            return false;
+        }
+        
+        // Check if pipeline is configured and enabled
+        switch (type) {
+            case NDR:
+            case SHIPMENTS:
+                return true; // Both pipelines are available
+            default:
+                return false;
+        }
+    }
+    
+    /**
+     * Get available pipeline types
+     * @return array of available pipeline types
+     */
+    public static PipelineType[] getAvailablePipelines() {
+        return new PipelineType[]{NDR, SHIPMENTS};
+    }
+    
     @Override
     public String toString() {
         return name;

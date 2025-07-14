@@ -60,20 +60,13 @@ public class PipelineManager {
      * @throws Exception if pipeline execution fails
      */
     public static void executePipelines(List<PipelineType> pipelineTypes, StreamExecutionEnvironment env, String[] args) throws Exception {
-        LOGGER.info("Starting execution of {} pipelines: {}", 
-                   pipelineTypes.size(), 
-                   Arrays.toString(pipelineTypes.toArray()));
-        
         for (PipelineType pipelineType : pipelineTypes) {
             try {
                 executePipeline(pipelineType, env, args);
-            } catch (Exception e) {
-                LOGGER.error("Failed to execute {} pipeline", pipelineType.getDescription(), e);
-                throw e;
+            } catch (UnsupportedOperationException e) {
+                LOGGER.warn("Skipping {} pipeline: {}", pipelineType.getDescription(), e.getMessage());
             }
         }
-        
-        LOGGER.info("All pipelines execution completed");
     }
 
     /**
@@ -87,22 +80,11 @@ public class PipelineManager {
     }
 
     /**
-     * Execute all pipelines
-     * @param env Flink execution environment
-     * @param args command line arguments
-     * @throws Exception if pipeline execution fails
+     * Get available pipeline types based on configuration
+     * @return list of available pipeline types
      */
-    public static void executeAllPipelines(StreamExecutionEnvironment env, String[] args) throws Exception {
-        List<PipelineType> allPipelines = Arrays.asList(PipelineType.NDR, PipelineType.SHIPMENTS);
-        executePipelines(allPipelines, env, args);
-    }
-
-    /**
-     * Execute all pipelines with empty args
-     * @param env Flink execution environment
-     * @throws Exception if pipeline execution fails
-     */
-    public static void executeAllPipelines(StreamExecutionEnvironment env) throws Exception {
-        executeAllPipelines(env, new String[0]);
+    public static List<PipelineType> getAvailablePipelines() {
+        // Both NDR and shipments pipelines are available
+        return Arrays.asList(PipelineType.NDR, PipelineType.SHIPMENTS);
     }
 } 

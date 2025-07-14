@@ -25,7 +25,7 @@ public class PipelineFactory {
         }
         
         public static PipelineType fromString(String text) {
-            for (PipelineType type : PipelineType.values()) {
+            for (PipelineType type : values()) {
                 if (type.value.equalsIgnoreCase(text)) {
                     return type;
                 }

@@ -1,7 +1,7 @@
 package com.shiprocket.flink.util;
 
-import com.shiprocket.flink.db.HikariCPManager;
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.db.MultiDatabaseManager;
+import com.shiprocket.flink.config.DatabaseConfig;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -12,45 +12,32 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Utility class for shipments database queries
+ * Uses default database configuration (primary/fallback) for shipments pipeline
  */
 public class ShipmentsQueryUtil {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ShipmentsQueryUtil.class.getName());
-    private static final DataSource primaryDataSource = HikariCPManager.getPrimaryDataSource();
-    private static final DataSource fallbackDataSource = HikariCPManager.getFallbackDataSource();
+    
+    // Use default database configuration for shipments pipeline
+    private static final String SHIPMENTS_PIPELINE = "default";
 
     /**
      * Get the database schema name from configuration
-     * Defaults to 'multichannel' if not configured
+     * Uses default database configuration for shipments pipeline
      */
     private static String getDatabaseSchema() {
-        try {
-            // Try to get schema from database URL
-            String dbUrl = Config.getPrimaryDbUrl();
-            if (dbUrl != null && dbUrl.contains("/")) {
-                String dbName = dbUrl.substring(dbUrl.lastIndexOf("/") + 1);
-                if (dbName.contains("?")) {
-                    dbName = dbName.substring(0, dbName.indexOf("?"));
-                }
-                return dbName;
-            }
-        } catch (Exception e) {
-            LOGGER.warn("Could not extract database schema from URL, using default: {}", e.getMessage());
-        }
-        return "multichannel"; // Default fallback
+        return DatabaseConfig.getDatabaseSchema(SHIPMENTS_PIPELINE, false);
     }
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
     public static Map<Long, Map<String, Object>> queryForBatchEnrichment(Set<Long> shipmentIds, boolean useFallback)
         throws SQLException {
-        DataSource dataSource = useFallback ? fallbackDataSource : primaryDataSource;
         Map<Long, Map<String, Object>> results = new HashMap<>();
 
         if (shipmentIds.isEmpty()) return results;
@@ -154,38 +141,46 @@ public class ShipmentsQueryUtil {
 
         long startTime = System.currentTimeMillis();
 
-        try (Connection connection = dataSource.getConnection();
-            PreparedStatement ps = connection.prepareStatement(query)) {
+        // Use simple retry logic for database connection issues
+        Map<Long, Map<String, Object>> result = SimpleDBConnectionHandler.executeWithRetry(() -> {
+            try (Connection connection = MultiDatabaseManager.getConnection(SHIPMENTS_PIPELINE, useFallback);
+                 PreparedStatement ps = connection.prepareStatement(query)) {
 
-            int idx = 1;
-            for (Long id : shipmentIds) ps.setLong(idx++, id);
+                int idx = 1;
+                for (Long id : shipmentIds) ps.setLong(idx++, id);
 
-            long startResultTime = System.currentTimeMillis();
-            ResultSet rs = ps.executeQuery();
-            LOGGER.info("Time taken to fetch DB records : {} ms", System.currentTimeMillis() - startResultTime);
+                long startResultTime = System.currentTimeMillis();
+                ResultSet rs = ps.executeQuery();
+                LOGGER.info("Time taken to fetch DB records : {} ms", System.currentTimeMillis() - startResultTime);
 
-            ResultSetMetaData rsmd = rs.getMetaData();
-            int columnsCount = rsmd.getColumnCount();
+                ResultSetMetaData rsmd = rs.getMetaData();
+                int columnsCount = rsmd.getColumnCount();
 
-            while (rs.next()) {
-                Long shipmentId = rs.getLong("s_id");
-                Map<String, Object> row = new HashMap<>();
-                for (int i = 1; i <= columnsCount; i++) {
-                    row.put(rsmd.getColumnLabel(i), rs.getObject(i));
+                while (rs.next()) {
+                    Long shipmentId = rs.getLong("s_id");
+                    Map<String, Object> row = new HashMap<>();
+                    for (int i = 1; i <= columnsCount; i++) {
+                        row.put(rsmd.getColumnLabel(i), rs.getObject(i));
+                    }
+                    results.put(shipmentId, row);
                 }
-                results.put(shipmentId, row);
-            }
-            Set<Long> foundIds = results.keySet();
-            List<Long> missingIds = shipmentIds.stream()
-                .filter(id -> !foundIds.contains(id))
-                .collect(Collectors.toList());
+                Set<Long> foundIds = results.keySet();
+                List<Long> missingIds = shipmentIds.stream()
+                    .filter(id -> !foundIds.contains(id))
+                    .collect(Collectors.toList());
 
-            if (!missingIds.isEmpty()) {
-                LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}, Missing: {}", missingIds.size(), missingIds);
+                if (!missingIds.isEmpty()) {
+                    LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}, Missing: {}", missingIds.size(), missingIds);
+                }
+                
+                return results;
+            } catch (SQLException e) {
+                LOGGER.error("Database operation failed for shipments query: {}", e.getMessage());
+                throw new RuntimeException(e);
             }
-        }
+        }, "shipments", "queryForBatchEnrichment");
         LOGGER.info("Time Taken to Process DB call {} ms", System.currentTimeMillis() - startTime);
-
-        return results;
+        
+        return result;
     }
 }

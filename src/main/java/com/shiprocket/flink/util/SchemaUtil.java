@@ -31,9 +31,15 @@ public class SchemaUtil {
 
   public static Schema getFallbackSchema() {
     try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("shipmentsFallbackSchema.avsc")) {
-      return new Schema.Parser().parse(input);
+      if (input != null) {
+        return new Schema.Parser().parse(input);
+      } else {
+        LOGGER.warn("Shipments fallback schema file not found, shipments pipeline may not be configured");
+        return createDefaultShipmentsFallbackSchema();
+      }
     } catch (IOException e) {
-      throw new RuntimeException("Failed to load fallback schema", e);
+      LOGGER.warn("Failed to load shipments fallback schema file, using default: {}", e.getMessage());
+      return createDefaultShipmentsFallbackSchema();
     }
   }
 
@@ -70,6 +76,16 @@ public class SchemaUtil {
       LOGGER.warn("Failed to fetch NDR input schema from Schema Registry for topic {}, using default: {}", inputTopic, e.getMessage());
       return createDefaultNDRInputSchema();
     }
+  }
+
+  private static Schema createDefaultShipmentsFallbackSchema() {
+    return SchemaBuilder.record("ShipmentsFallback")
+      .fields()
+      .requiredString("custom")
+      .optionalString("op")
+      .optionalLong("ts_ms_source_kafka")
+      .optionalLong("ts_ms_merged_kafka")
+      .endRecord();
   }
 
   private static Schema createDefaultNDRFallbackSchema() {

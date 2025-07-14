@@ -189,10 +189,6 @@ public class Main {
      * @throws Exception if pipeline execution fails
      */
     public static void executePipelines(List<PipelineType> pipelineTypes, StreamExecutionEnvironment env, String[] args) throws Exception {
-        LOGGER.info("Starting execution of {} pipelines: {}", 
-                   pipelineTypes.size(), 
-                   Arrays.toString(pipelineTypes.toArray()));
-        
         for (PipelineType pipelineType : pipelineTypes) {
             try {
                 executePipeline(pipelineType, env, args);
@@ -203,15 +199,5 @@ public class Main {
         }
         
         LOGGER.info("All pipelines execution completed");
-    }
-
-    /**
-     * Execute multiple pipelines using PipelineType enum with empty args
-     * @param pipelineTypes list of pipeline types to execute
-     * @param env Flink execution environment
-     * @throws Exception if pipeline execution fails
-     */
-    public static void executePipelines(List<PipelineType> pipelineTypes, StreamExecutionEnvironment env) throws Exception {
-        executePipelines(pipelineTypes, env, new String[0]);
     }
 }

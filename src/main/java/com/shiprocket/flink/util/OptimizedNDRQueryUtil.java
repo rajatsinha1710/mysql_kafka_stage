@@ -32,6 +32,7 @@ public class OptimizedNDRQueryUtil {
      * Main method to get enriched NDR data using single comprehensive query
      * Uses ONE SQL query to fetch ALL data and processes everything in Java
      * Uses ndr_data as the base table
+     * Enhanced with automatic fallback support
      */
     public static Map<Long, Map<String, Object>> getEnrichedNdrData(Set<Long> ndrIds, boolean useFallback) throws SQLException {
         if (ndrIds == null || ndrIds.isEmpty()) {
@@ -39,27 +40,30 @@ public class OptimizedNDRQueryUtil {
             return new HashMap<>();
         }
 
-        // Use single connection for the comprehensive query with NDR pipeline configuration
-        try (Connection connection = MultiDatabaseManager.getConnection(NDR_PIPELINE, useFallback)) {
-            
-            // Step 1: Execute single comprehensive query to get ALL data
-            Map<Long, List<Map<String, Object>>> rawData = executeComprehensiveQuery(connection, ndrIds);
+        // Use simple retry logic for database connection issues
+        return SimpleDBConnectionHandler.executeWithRetry(() -> {
+            // Use single connection for the comprehensive query with NDR pipeline configuration
+            try (Connection connection = SimpleDBConnectionHandler.getConnectionWithRetry(NDR_PIPELINE, useFallback)) {
+                
+                // Step 1: Execute single comprehensive query to get ALL data
+                Map<Long, List<Map<String, Object>>> rawData = executeComprehensiveQuery(connection, ndrIds);
 
-            if (rawData.isEmpty()) {
-                return new HashMap<>();
+                if (rawData.isEmpty()) {
+                    return new HashMap<>();
+                }
+
+                // Step 2: Process all complex business logic in Java
+                Map<Long, Map<String, Object>> enrichedData = processAllDataInJava(rawData);
+
+                LOGGER.info("Optimized single-query NDR enrichment completed. Found {} enriched records", enrichedData.size());
+
+                return enrichedData;
+
+            } catch (SQLException e) {
+                LOGGER.error("Error during optimized single-query NDR enrichment: {}", e.getMessage(), e);
+                throw new RuntimeException(e);
             }
-
-            // Step 2: Process all complex business logic in Java
-            Map<Long, Map<String, Object>> enrichedData = processAllDataInJava(rawData);
-
-            LOGGER.info("Optimized single-query NDR enrichment completed. Found {} enriched records", enrichedData.size());
-
-            return enrichedData;
-
-        } catch (SQLException e) {
-            LOGGER.error("Error during optimized single-query NDR enrichment: {}", e.getMessage(), e);
-            throw e;
-        }
+        }, NDR_PIPELINE, "getEnrichedNdrData");
     }
 
     /**
@@ -79,53 +83,60 @@ public class OptimizedNDRQueryUtil {
             // Single comprehensive query that fetches ALL required data
             String comprehensiveQuery = buildComprehensiveQuery(ndrIdsList);
             
-            try (PreparedStatement stmt = connection.prepareStatement(comprehensiveQuery);
-                 ResultSet rs = stmt.executeQuery()) {
-                
-                while (rs.next()) {
-                    Long ndrId = rs.getLong("ndr_id");
-                    Map<String, Object> record = new HashMap<>();
+            // Execute batch query with simple retry logic
+            SimpleDBConnectionHandler.executeWithRetry(() -> {
+                try (PreparedStatement stmt = connection.prepareStatement(comprehensiveQuery);
+                     ResultSet rs = stmt.executeQuery()) {
                     
-                    // Core NDR data
-                    record.put("ndr_id", ndrId);
-                    record.put("shipment_id", rs.getLong("shipment_id"));
-                    record.put("status", rs.getString("status"));
-                    record.put("awb_code", rs.getString("awb_code"));
-                    record.put("attempts", rs.getInt("attempts"));
-                    record.put("ndr_map_id", rs.getLong("ndr_map_id"));
-                    
-                    // NDR History data
-                    record.put("nh_id", rs.getLong("nh_id"));
-                    record.put("attempt", rs.getInt("attempt"));
-                    record.put("ndr_raised_at", rs.getTimestamp("ndr_raised_at"));
-                    record.put("action_by", rs.getInt("action_by"));
-                    record.put("action", rs.getString("action"));
-                    record.put("action_created_at", rs.getTimestamp("action_created_at"));
-                    record.put("source", rs.getString("source"));
-                    record.put("latest_shiprocket_status_id", rs.getString("latest_shiprocket_status_id"));
-                    
-                    // Shipment data
-                    record.put("shipments_status", rs.getString("shipments_status"));
-                    record.put("awb_assign_date", rs.getTimestamp("awb_assign_date"));
-                    record.put("sr_courier_id", rs.getLong("sr_courier_id"));
-                    record.put("courier", rs.getString("courier"));
-                    record.put("company_id", rs.getLong("company_id"));
-                    record.put("shipped_date", rs.getTimestamp("shipped_date"));
-                    record.put("order_id", rs.getLong("order_id"));
-                    record.put("shipment_awb", rs.getString("shipment_awb"));
-                    
-                    // Order data
-                    record.put("payment_method", rs.getInt("payment_method"));
-                    
-                    // Courier data
-                    record.put("mode", rs.getString("mode"));
-                    
-                    // AWB Rates data
-                    record.put("zone", rs.getString("zone"));
-                    
-                    results.computeIfAbsent(ndrId, k -> new ArrayList<>()).add(record);
+                    while (rs.next()) {
+                        Long ndrId = rs.getLong("ndr_id");
+                        Map<String, Object> record = new HashMap<>();
+                        
+                        // Core NDR data
+                        record.put("ndr_id", ndrId);
+                        record.put("shipment_id", rs.getLong("shipment_id"));
+                        record.put("status", rs.getString("status"));
+                        record.put("awb_code", rs.getString("awb_code"));
+                        record.put("attempts", rs.getInt("attempts"));
+                        record.put("ndr_map_id", rs.getLong("ndr_map_id"));
+                        
+                        // NDR History data
+                        record.put("nh_id", rs.getLong("nh_id"));
+                        record.put("attempt", rs.getInt("attempt"));
+                        record.put("ndr_raised_at", rs.getTimestamp("ndr_raised_at"));
+                        record.put("action_by", rs.getInt("action_by"));
+                        record.put("action", rs.getString("action"));
+                        record.put("action_created_at", rs.getTimestamp("action_created_at"));
+                        record.put("source", rs.getString("source"));
+                        record.put("latest_shiprocket_status_id", rs.getString("latest_shiprocket_status_id"));
+                        
+                        // Shipment data
+                        record.put("shipments_status", rs.getString("shipments_status"));
+                        record.put("awb_assign_date", rs.getTimestamp("awb_assign_date"));
+                        record.put("sr_courier_id", rs.getLong("sr_courier_id"));
+                        record.put("courier", rs.getString("courier"));
+                        record.put("company_id", rs.getLong("company_id"));
+                        record.put("shipped_date", rs.getTimestamp("shipped_date"));
+                        record.put("order_id", rs.getLong("order_id"));
+                        record.put("shipment_awb", rs.getString("shipment_awb"));
+                        
+                        // Order data
+                        record.put("payment_method", rs.getInt("payment_method"));
+                        
+                        // Courier data
+                        record.put("mode", rs.getString("mode"));
+                        
+                        // AWB Rates data
+                        record.put("zone", rs.getString("zone"));
+                        
+                        results.computeIfAbsent(ndrId, k -> new ArrayList<>()).add(record);
+                    }
+                } catch (SQLException e) {
+                    LOGGER.error("Error executing batch query for NDR IDs {}: {}", batch, e.getMessage());
+                    throw new RuntimeException(e);
                 }
-            }
+                return null;
+            }, NDR_PIPELINE, "executeBatchQuery");
         }
         
         return results;

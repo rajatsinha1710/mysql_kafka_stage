@@ -43,6 +43,14 @@ public class DataStream {
 
         try {
             LOGGER.info("\n=================== Starting Flink Job ===================");
+            
+            // Check if shipments pipeline is configured
+            if (!isShipmentsPipelineConfigured()) {
+                LOGGER.error("Shipments pipeline is not configured in the current environment");
+                LOGGER.error("Please configure shipments pipeline in application.properties or use NDR pipeline instead");
+                System.exit(1);
+            }
+            
             Configuration config = new Configuration();
             config.set(PipelineOptions.FORCE_AVRO, Boolean.TRUE);
             config.set(RestOptions.BIND_ADDRESS, "0.0.0.0"); //For running web UI
@@ -120,6 +128,24 @@ public class DataStream {
             throw e;
         } finally {
             LOGGER.info("=================== Job Ended in " + (System.currentTimeMillis() - jobStart) + " ms ===================");
+        }
+    }
+
+    /**
+     * Check if shipments pipeline is configured
+     * @return true if shipments pipeline is configured, false otherwise
+     */
+    private static boolean isShipmentsPipelineConfigured() {
+        try {
+            // Check if shipments-related topics are configured
+            String inputTopic = Config.getInputTopic();
+            String fallbackTopic = Config.getFallbackTopic();
+            
+            return inputTopic != null && !inputTopic.isEmpty() && 
+                   fallbackTopic != null && !fallbackTopic.isEmpty();
+        } catch (Exception e) {
+            LOGGER.warn("Error checking shipments pipeline configuration: {}", e.getMessage());
+            return false;
         }
     }
 

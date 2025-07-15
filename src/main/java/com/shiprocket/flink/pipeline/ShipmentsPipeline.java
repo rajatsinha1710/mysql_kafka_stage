@@ -1,6 +1,6 @@
 package com.shiprocket.flink.pipeline;
 
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.processor.ShipmentsBatchProcessor;
 import com.shiprocket.flink.util.ShipmentsTopicSerializer;
 import com.shiprocket.flink.util.StreamUtils;
@@ -28,13 +28,13 @@ public class ShipmentsPipeline extends AbstractPipeline {
     public void execute(StreamExecutionEnvironment env, String[] args) throws Exception {
         LOGGER.info("Starting Shipments Pipeline...");
         
-        String inputTopic = Config.getInputTopic();
-        String fallbackTopic = Config.getFallbackTopic();
-        String outputTopic_1 = Config.getOutputTopicD0D2();
-        String outputTopic_2 = Config.getOutputTopicD3D7();
-        String outputTopic_3 = Config.getOutputTopicD8D15();
-        String outputTopic_4 = Config.getOutputTopicD16D30();
-        String groupId = Config.getKafkaGroupId();
+        String inputTopic = AppConfig.getInputTopic();
+        String fallbackTopic = AppConfig.getFallbackTopic();
+        String outputTopic_1 = AppConfig.getOutputTopicD0D2();
+        String outputTopic_2 = AppConfig.getOutputTopicD3D7();
+        String outputTopic_3 = AppConfig.getOutputTopicD8D15();
+        String outputTopic_4 = AppConfig.getOutputTopicD16D30();
+        String groupId = AppConfig.getKafkaGroupId();
         
         Schema outputSchema = getOutputSchema();
         Schema fallbackSchema = getFallbackSchema();
@@ -95,18 +95,18 @@ public class ShipmentsPipeline extends AbstractPipeline {
     
     @Override
     public DataStream<GenericRecord> setupInputStream(StreamExecutionEnvironment env) {
-        String inputTopic = Config.getInputTopic();
-        String groupId = Config.getKafkaGroupId();
+        String inputTopic = AppConfig.getInputTopic();
+        String groupId = AppConfig.getKafkaGroupId();
         return setupKafkaSource(env, inputTopic, groupId, false);
     }
     
     @Override
     public KafkaSink<GenericRecord> setupOutputSink() {
-        String fallbackTopic = Config.getFallbackTopic();
-        String outputTopic_1 = Config.getOutputTopicD0D2();
-        String outputTopic_2 = Config.getOutputTopicD3D7();
-        String outputTopic_3 = Config.getOutputTopicD8D15();
-        String outputTopic_4 = Config.getOutputTopicD16D30();
+        String fallbackTopic = AppConfig.getFallbackTopic();
+        String outputTopic_1 = AppConfig.getOutputTopicD0D2();
+        String outputTopic_2 = AppConfig.getOutputTopicD3D7();
+        String outputTopic_3 = AppConfig.getOutputTopicD8D15();
+        String outputTopic_4 = AppConfig.getOutputTopicD16D30();
         
         return createKafkaSink(
             fallbackTopic, 
@@ -141,8 +141,8 @@ public class ShipmentsPipeline extends AbstractPipeline {
         org.apache.kafka.clients.admin.AdminClient adminClient = null;
         try {
             // Get configured parallelism and max parallelism limits
-            int configuredParallelism = Config.getShipmentsParallelism();
-            int maxParallelism = Config.getShipmentsMaxParallelism();
+            int configuredParallelism = AppConfig.getShipmentsParallelism();
+            int maxParallelism = AppConfig.getShipmentsMaxParallelism();
             
             // Create Kafka AdminClient to get partition count
             java.util.Properties props = new java.util.Properties();
@@ -168,12 +168,12 @@ public class ShipmentsPipeline extends AbstractPipeline {
             
         } catch (java.util.concurrent.ExecutionException e) {
             LOGGER.warn("Failed to get partition count for topic '{}' due to execution error: {}. Using configured parallelism: {}", 
-                       topic, e.getMessage(), Config.getShipmentsParallelism());
-            return Config.getShipmentsParallelism();
+                       topic, e.getMessage(), AppConfig.getShipmentsParallelism());
+            return AppConfig.getShipmentsParallelism();
         } catch (Exception e) {
             LOGGER.warn("Failed to calculate optimal parallelism for topic '{}': {}. Using configured parallelism: {}", 
-                       topic, e.getMessage(), Config.getShipmentsParallelism());
-            return Config.getShipmentsParallelism();
+                       topic, e.getMessage(), AppConfig.getShipmentsParallelism());
+            return AppConfig.getShipmentsParallelism();
         } finally {
             if (adminClient != null) {
                 try {

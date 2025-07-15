@@ -1,6 +1,6 @@
 package com.shiprocket.flink.db;
 
-import com.shiprocket.flink.config.DatabaseConfig;
+import com.shiprocket.flink.config.AppConfig;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
@@ -75,16 +75,16 @@ public class MultiDatabaseManager {
     private static HikariDataSource createDataSource(String pipelineName, boolean useFallback) {
         HikariConfig config = new HikariConfig();
         
-        config.setJdbcUrl(DatabaseConfig.getDatabaseUrl(pipelineName, !useFallback));
-        config.setUsername(DatabaseConfig.getDatabaseUsername(pipelineName, !useFallback));
-        config.setPassword(DatabaseConfig.getDatabasePassword(pipelineName, !useFallback));
-        config.setMaximumPoolSize(DatabaseConfig.getDatabasePoolSize(pipelineName, !useFallback));
+        config.setJdbcUrl(AppConfig.getDatabaseUrl(pipelineName, !useFallback));
+        config.setUsername(AppConfig.getDatabaseUsername(pipelineName, !useFallback));
+        config.setPassword(AppConfig.getDatabasePassword(pipelineName, !useFallback));
+        config.setMaximumPoolSize(AppConfig.getDatabasePoolSize(pipelineName, !useFallback));
         
         // Additional HikariCP optimizations
         config.setMinimumIdle(2);
         config.setIdleTimeout(300000); // 5 minutes
         config.setMaxLifetime(1800000); // 30 minutes
-        config.setConnectionTimeout(30000); // 30 seconds
+        config.setConnectionTimeout(AppConfig.getDBConnTimeoutMs()); // Configurable timeout
         config.setLeakDetectionThreshold(60000); // 1 minute
         
         // Set pool name for monitoring
@@ -139,7 +139,7 @@ public class MultiDatabaseManager {
      * @return database schema name
      */
     public static String getDatabaseSchema(String pipelineName, boolean useFallback) {
-        return DatabaseConfig.getDatabaseSchema(pipelineName, !useFallback);
+        return AppConfig.getDatabaseSchema(pipelineName, !useFallback);
     }
 
     /**
@@ -148,7 +148,7 @@ public class MultiDatabaseManager {
      * @return max fallback retries
      */
     public static int getMaxFallbackRetries(String pipelineName) {
-        return DatabaseConfig.getMaxFallbackRetries(pipelineName);
+        return AppConfig.getMaxFallbackRetries(pipelineName);
     }
 
     // Legacy methods for backward compatibility

@@ -1,5 +1,6 @@
 package com.shiprocket.flink.util;
 
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.stream.DataStream;
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
@@ -60,7 +61,7 @@ public class SchemaUtil {
   public static Schema getNDRInputSchema(String inputTopic) {
     try {
       // Get schema registry URL from configuration
-      String schemaRegistryUrl = com.shiprocket.flink.config.Config.getSchemaRegistryUrl();
+      String schemaRegistryUrl = AppConfig.getSchemaRegistryUrl();
       if (schemaRegistryUrl == null || schemaRegistryUrl.trim().isEmpty()) {
         LOGGER.warn("Schema Registry URL not configured, using default NDR input schema");
         return createDefaultNDRInputSchema();

@@ -8,7 +8,7 @@ import java.sql.SQLException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import static com.shiprocket.flink.config.Config.*;
+import static com.shiprocket.flink.config.AppConfig.*;
 
 public class SimpleDBConnectionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(SimpleDBConnectionHandler.class);
@@ -30,22 +30,23 @@ public class SimpleDBConnectionHandler {
     }
     
     /**
-     * Executes any DB operation with retry logic using HikariCP.
-     */
-    public static <T> T executeWithHikariCP(Supplier<T> operation, boolean useFallback, String operationName) throws SQLException {
-        return executeWithRetry(() -> {
-            try {
-                return operation.get();
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        }, "hikaricp", operationName);
-    }
-    
-    /**
      * Executes any DB operation with retry logic.
      */
     public static <T> T executeWithRetry(Supplier<T> operation, String pipeline, String operationName) throws SQLException {
+        return executeWithRetry(operation, pipeline, operationName, null);
+    }
+    
+    /**
+     * Executes any DB operation with retry logic and logs sacrificed record IDs on failure.
+     * 
+     * @param operation the operation to execute
+     * @param pipeline the pipeline name
+     * @param operationName the operation name
+     * @param recordIds record IDs that will be sacrificed if operation fails (can be null)
+     * @return the result of the operation
+     * @throws SQLException if the operation fails after all retries
+     */
+    public static <T> T executeWithRetry(Supplier<T> operation, String pipeline, String operationName, Object recordIds) throws SQLException {
         SQLException lastException = null;
         
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -64,9 +65,25 @@ public class SimpleDBConnectionHandler {
             }
         }
         
+        // All retries exhausted - log sacrificed record IDs
         failedBatches.incrementAndGet();
+        logSacrificedRecords(pipeline, operationName, recordIds, lastException);
+        
         throw new SQLException(String.format("'%s' for pipeline '%s' failed after %d attempts",
                 operationName, pipeline, MAX_RETRIES), lastException);
+    }
+    
+    /**
+     * Logs the record IDs that were sacrificed due to DB failure
+     */
+    private static void logSacrificedRecords(String pipeline, String operationName, Object recordIds, SQLException lastException) {
+        if (recordIds != null) {
+            LOGGER.error("❌ RECORDS SACRIFICED - Pipeline: {}, Operation: {}, Record IDs: {}, Error: {}",
+                    pipeline, operationName, recordIds, lastException.getMessage());
+        } else {
+            LOGGER.error("❌ OPERATION FAILED - Pipeline: {}, Operation: {}, Error: {}",
+                    pipeline, operationName, lastException.getMessage());
+        }
     }
     
     private static SQLException unwrapSQLException(Exception e) {

@@ -1,7 +1,7 @@
 package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.db.HikariCPManager;
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.constants.NDRStatusMapping;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +57,7 @@ public class OptimizedNDRQueryUtil {
 
             return enrichedData;
 
-        }, NDR_PIPELINE, "getEnrichedNdrData");
+        }, NDR_PIPELINE, "getEnrichedNdrData", ndrIds);
     }
 
     /**
@@ -132,7 +132,7 @@ public class OptimizedNDRQueryUtil {
                         throw new RuntimeException(e);
                     }
                     return null;
-                }, NDR_PIPELINE, "executeBatchQuery");
+                }, NDR_PIPELINE, "executeBatchQuery", batch);
             } catch (SQLException e) {
                 LOGGER.error("Error in batch processing for NDR IDs {}: {}", batch, e.getMessage());
                 throw new RuntimeException(e);
@@ -149,7 +149,7 @@ public class OptimizedNDRQueryUtil {
      */
     private static String buildComprehensiveQuery(String ndrIdsList) {
         // Get the database schema for NDR pipeline
-        String schema = Config.getDatabaseSchema(NDR_PIPELINE, false);
+        String schema = AppConfig.getDatabaseSchema(NDR_PIPELINE, false);
         
         return "SELECT " +
             // Core NDR data

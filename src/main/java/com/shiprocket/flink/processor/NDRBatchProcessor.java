@@ -1,6 +1,6 @@
 package com.shiprocket.flink.processor;
 
-import com.shiprocket.flink.config.NDRConfig;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.util.AvroBigDecimalUtil;
 import com.shiprocket.flink.util.OptimizedNDRQueryUtil;
 import com.shiprocket.flink.util.SchemaUtil;
@@ -41,13 +41,13 @@ import static com.shiprocket.flink.constants.StaticData.getNDROutputSchema;
 public class NDRBatchProcessor extends KeyedProcessFunction<Long, GenericRecord, GenericRecord> {
     private static final Logger LOGGER = LoggerFactory.getLogger(NDRBatchProcessor.class.getName());
 
-    private static final int BATCH_SIZE_LIMIT = NDRConfig.getNDRBatchSizeLimit();
-    private static final long TIMEOUT_LIMIT_MS = NDRConfig.getNDRBatchTimeoutMs();
+    private static final int BATCH_SIZE_LIMIT = AppConfig.getNDRBatchSizeLimit();
+    private static final long TIMEOUT_LIMIT_MS = AppConfig.getNDRBatchTimeoutMs();
 
     private long batchStartTime;
     private long batchNumber = 0;
     private final List<GenericRecord> batchBuffer = new ArrayList<>();
-    private static final int MAX_FALLBACK_RETRIES = NDRConfig.getNDRMaxFallbackRetries();
+    private static final int MAX_FALLBACK_RETRIES = AppConfig.getNDRMaxFallbackRetries();
 
     public static final OutputTag<GenericRecord> mainOutput = new OutputTag<GenericRecord>("main", new GenericRecordAvroTypeInfo(getNDROutputSchema())) {};
     public static final OutputTag<GenericRecord> fallOutput = new OutputTag<GenericRecord>("fallback", new GenericRecordAvroTypeInfo(SchemaUtil.getNDRFallbackSchema())) {};

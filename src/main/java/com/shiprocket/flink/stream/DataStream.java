@@ -1,6 +1,6 @@
 package com.shiprocket.flink.stream;
 
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.processor.ShipmentsBatchProcessor;
 import com.shiprocket.flink.util.ShipmentsTopicSerializer;
 import com.shiprocket.flink.util.SchemaUtil;
@@ -67,15 +67,15 @@ public class DataStream {
             if (properties == null) {
                 throw new IllegalStateException("Properties could not be loaded. Please check the consumer.properties file.");
             }
-            String bootstrapServers = Config.getKafkaBootstrapServers();
-            String schemaRegistryUrl = Config.getSchemaRegistryUrl();
-            String inputTopic = Config.getInputTopic();
-            String fallbackTopic = Config.getFallbackTopic();
-            String outputTopic_1 = Config.getOutputTopicD0D2();
-            String outputTopic_2 = Config.getOutputTopicD3D7();
-            String outputTopic_3 = Config.getOutputTopicD8D15();
-            String outputTopic_4 = Config.getOutputTopicD16D30();
-            String groupId = Config.getKafkaGroupId();
+            String bootstrapServers = AppConfig.getKafkaBootstrapServers();
+            String schemaRegistryUrl = AppConfig.getSchemaRegistryUrl();
+            String inputTopic = AppConfig.getInputTopic();
+            String fallbackTopic = AppConfig.getFallbackTopic();
+            String outputTopic_1 = AppConfig.getOutputTopicD0D2();
+            String outputTopic_2 = AppConfig.getOutputTopicD3D7();
+            String outputTopic_3 = AppConfig.getOutputTopicD8D15();
+            String outputTopic_4 = AppConfig.getOutputTopicD16D30();
+            String groupId = AppConfig.getKafkaGroupId();
 
             LOGGER.info("Connecting to Kafka: BootstrapServers=" + bootstrapServers);
             Schema outputSchema = getOutputSchema();
@@ -139,8 +139,8 @@ public class DataStream {
     private static boolean isShipmentsPipelineConfigured() {
         try {
             // Check if shipments-related topics are configured
-            String inputTopic = Config.getInputTopic();
-            String fallbackTopic = Config.getFallbackTopic();
+            String inputTopic = AppConfig.getInputTopic();
+            String fallbackTopic = AppConfig.getFallbackTopic();
             
             return StringUtils.isNotEmpty(inputTopic) && StringUtils.isNotEmpty(fallbackTopic);
         } catch (Exception e) {
@@ -221,7 +221,7 @@ public class DataStream {
     }
 
     private static OffsetsInitializer getStartingOffsets() {
-        String startingOffset = Config.getKafkaStartingOffset().toUpperCase();
+        String startingOffset = AppConfig.getKafkaStartingOffset().toUpperCase();
 
         switch (startingOffset) {
             case "EARLIEST":

@@ -1,6 +1,6 @@
 package com.shiprocket.flink.pipeline;
 
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.util.SchemaUtil;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
@@ -30,9 +30,9 @@ public abstract class AbstractPipeline implements BasePipeline {
     protected final String groupId;
     
     public AbstractPipeline() {
-        this.bootstrapServers = Config.getKafkaBootstrapServers();
-        this.schemaRegistryUrl = Config.getSchemaRegistryUrl();
-        this.groupId = Config.getKafkaGroupId();
+        this.bootstrapServers = AppConfig.getKafkaBootstrapServers();
+        this.schemaRegistryUrl = AppConfig.getSchemaRegistryUrl();
+        this.groupId = AppConfig.getKafkaGroupId();
     }
     
     /**
@@ -77,7 +77,7 @@ public abstract class AbstractPipeline implements BasePipeline {
      * Get starting offsets based on configuration
      */
     private OffsetsInitializer getStartingOffsets() {
-        String startingOffset = Config.getKafkaStartingOffset().toUpperCase();
+        String startingOffset = AppConfig.getKafkaStartingOffset().toUpperCase();
         
         switch (startingOffset) {
             case "EARLIEST":

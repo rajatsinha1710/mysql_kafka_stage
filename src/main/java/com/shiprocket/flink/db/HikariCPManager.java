@@ -1,6 +1,6 @@
 package com.shiprocket.flink.db;
 
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
@@ -18,17 +18,17 @@ public class HikariCPManager {
         LOGGER.info("Initializing HikariCP connection pools...");
 
         primaryDataSource = createDataSource(
-            Config.getPrimaryDbUrl(),
-            Config.getPrimaryDbUsername(),
-            Config.getPrimaryDbPassword(),
-            Config.getPrimaryDbPoolSize()
+            AppConfig.getPrimaryDbUrl(),
+            AppConfig.getPrimaryDbUsername(),
+            AppConfig.getPrimaryDbPassword(),
+            AppConfig.getPrimaryDbPoolSize()
         );
 
         fallbackDataSource = createDataSource(
-            Config.getFallbackDbUrl(),
-            Config.getFallbackDbUsername(),
-            Config.getFallbackDbPassword(),
-            Config.getFallbackDbPoolSize()
+            AppConfig.getFallbackDbUrl(),
+            AppConfig.getFallbackDbUsername(),
+            AppConfig.getFallbackDbPassword(),
+            AppConfig.getFallbackDbPoolSize()
         );
 
         // Register shutdown hook

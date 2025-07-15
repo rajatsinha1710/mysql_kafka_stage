@@ -1,7 +1,7 @@
 package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.db.HikariCPManager;
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -32,7 +32,7 @@ public class ShipmentsQueryUtil {
      * Uses default database configuration for shipments pipeline
      */
     private static String getDatabaseSchema() {
-        return Config.getDatabaseSchema(SHIPMENTS_PIPELINE, false);
+        return AppConfig.getDatabaseSchema(SHIPMENTS_PIPELINE, false);
     }
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
@@ -178,7 +178,7 @@ public class ShipmentsQueryUtil {
                 LOGGER.error("Database operation failed for shipments query: {}", e.getMessage());
                 throw new RuntimeException(e);
             }
-        }, SHIPMENTS_PIPELINE, "queryForBatchEnrichment");
+        }, SHIPMENTS_PIPELINE, "queryForBatchEnrichment", shipmentIds);
         LOGGER.info("Time Taken to Process DB call {} ms", System.currentTimeMillis() - startTime);
         
         return result;

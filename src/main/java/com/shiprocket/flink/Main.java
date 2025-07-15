@@ -1,6 +1,6 @@
 package com.shiprocket.flink;
 
-import com.shiprocket.flink.config.Config;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.pipeline.NDRPipeline;
 import com.shiprocket.flink.pipeline.PipelineType;
 import com.shiprocket.flink.pipeline.ShipmentsPipeline;
@@ -56,11 +56,11 @@ public class Main {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         
         // Set checkpoint interval
-        long checkpointInterval = Config.getCheckpointIntervalMs();
+        long checkpointInterval = AppConfig.getCheckpointIntervalMs();
         env.enableCheckpointing(checkpointInterval);
         
         // Set parallelism
-        int parallelism = Config.getParallelism();
+        int parallelism = AppConfig.getParallelism();
         env.setParallelism(parallelism);
         
         LOGGER.info("Flink execution environment configured - Checkpoint Interval: {}ms, Parallelism: {}", 

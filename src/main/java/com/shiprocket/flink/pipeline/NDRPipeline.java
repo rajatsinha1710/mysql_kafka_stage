@@ -1,6 +1,6 @@
 package com.shiprocket.flink.pipeline;
 
-import com.shiprocket.flink.config.NDRConfig;
+import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.processor.NDRBatchProcessor;
 import com.shiprocket.flink.util.NDRTopicSerializer;
 import com.shiprocket.flink.util.StreamUtils;
@@ -36,12 +36,12 @@ public class NDRPipeline extends AbstractPipeline {
     public void execute(StreamExecutionEnvironment env, String[] args) throws Exception {
         LOGGER.info("Starting NDR Pipeline...");
         
-        String inputTopic = NDRConfig.getNDRInputTopic();
-        String fallbackTopic = NDRConfig.getNDRFallbackTopic();
-        String outputTopicD0D7 = NDRConfig.getNDROutputTopicD0D7();
-        String outputTopicD8D15 = NDRConfig.getNDROutputTopicD8D15();
-        String outputTopicD16D30 = NDRConfig.getNDROutputTopicD16D30();
-        String groupId = NDRConfig.getNDRKafkaGroupId();
+        String inputTopic = AppConfig.getNDRInputTopic();
+        String fallbackTopic = AppConfig.getNDRFallbackTopic();
+        String outputTopicD0D7 = AppConfig.getNDROutputTopicD0D7();
+        String outputTopicD8D15 = AppConfig.getNDROutputTopicD8D15();
+        String outputTopicD16D30 = AppConfig.getNDROutputTopicD16D30();
+        String groupId = AppConfig.getNDRKafkaGroupId();
         
         Schema outputSchema = getNDROutputSchema();
         Schema fallbackSchema = getNDRFallbackSchema();
@@ -104,17 +104,17 @@ public class NDRPipeline extends AbstractPipeline {
     
     @Override
     public DataStream<GenericRecord> setupInputStream(StreamExecutionEnvironment env) {
-        String inputTopic = NDRConfig.getNDRInputTopic();
-        String groupId = NDRConfig.getNDRKafkaGroupId();
+        String inputTopic = AppConfig.getNDRInputTopic();
+        String groupId = AppConfig.getNDRKafkaGroupId();
         return setupKafkaSource(env, inputTopic, groupId, false);
     }
     
     @Override
     public KafkaSink<GenericRecord> setupOutputSink() {
-        String fallbackTopic = NDRConfig.getNDRFallbackTopic();
-        String outputTopicD0D7 = NDRConfig.getNDROutputTopicD0D7();
-        String outputTopicD8D15 = NDRConfig.getNDROutputTopicD8D15();
-        String outputTopicD16D30 = NDRConfig.getNDROutputTopicD16D30();
+        String fallbackTopic = AppConfig.getNDRFallbackTopic();
+        String outputTopicD0D7 = AppConfig.getNDROutputTopicD0D7();
+        String outputTopicD8D15 = AppConfig.getNDROutputTopicD8D15();
+        String outputTopicD16D30 = AppConfig.getNDROutputTopicD16D30();
         
         return createNDRKafkaSink(
             fallbackTopic, 
@@ -167,8 +167,8 @@ public class NDRPipeline extends AbstractPipeline {
         AdminClient adminClient = null;
         try {
             // Get configured parallelism and max parallelism limits
-            int configuredParallelism = NDRConfig.getNDRParallelism();
-            int maxParallelism = NDRConfig.getNDRMaxParallelism();
+            int configuredParallelism = AppConfig.getNDRParallelism();
+            int maxParallelism = AppConfig.getNDRMaxParallelism();
             
             // Create Kafka AdminClient to get partition count
             Properties props = new Properties();
@@ -194,12 +194,12 @@ public class NDRPipeline extends AbstractPipeline {
             
         } catch (ExecutionException e) {
             LOGGER.warn("Failed to get partition count for topic '{}' due to execution error: {}. Using configured parallelism: {}", 
-                       topic, e.getMessage(), NDRConfig.getNDRParallelism());
-            return NDRConfig.getNDRParallelism();
+                       topic, e.getMessage(), AppConfig.getNDRParallelism());
+            return AppConfig.getNDRParallelism();
         } catch (Exception e) {
             LOGGER.warn("Failed to calculate optimal parallelism for topic '{}': {}. Using configured parallelism: {}", 
-                       topic, e.getMessage(), NDRConfig.getNDRParallelism());
-            return NDRConfig.getNDRParallelism();
+                       topic, e.getMessage(), AppConfig.getNDRParallelism());
+            return AppConfig.getNDRParallelism();
         } finally {
             if (adminClient != null) {
                 try {

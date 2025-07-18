@@ -80,7 +80,7 @@ public class OptimizedNDRQueryUtil {
             // Execute batch query with retry logic
             try {
                 SimpleDBConnectionHandler.executeWithRetry(() -> {
-                    try (Connection connection = HikariCPManager.getConnection(false);
+                    try (Connection connection = HikariCPManager.getConnection(NDR_PIPELINE, false);
                          PreparedStatement stmt = connection.prepareStatement(comprehensiveQuery);
                          ResultSet rs = stmt.executeQuery()) {
                         

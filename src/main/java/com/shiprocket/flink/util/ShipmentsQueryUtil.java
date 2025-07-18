@@ -143,7 +143,7 @@ public class ShipmentsQueryUtil {
 
         // Use retry logic for database operations
         Map<Long, Map<String, Object>> result = SimpleDBConnectionHandler.executeWithRetry(() -> {
-            try (Connection connection = HikariCPManager.getConnection(useFallback);
+            try (Connection connection = HikariCPManager.getConnection(SHIPMENTS_PIPELINE, useFallback);
                  PreparedStatement ps = connection.prepareStatement(query)) {
 
                 int idx = 1;
@@ -170,7 +170,7 @@ public class ShipmentsQueryUtil {
                     .collect(Collectors.toList());
 
                 if (!missingIds.isEmpty()) {
-                    LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}, Missing: {}", missingIds.size(), missingIds);
+                    LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}", missingIds.size());
                 }
                 
                 return results;

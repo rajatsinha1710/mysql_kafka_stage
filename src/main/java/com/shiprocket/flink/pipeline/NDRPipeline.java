@@ -153,7 +153,7 @@ public class NDRPipeline extends AbstractPipeline {
     }
     
     @Override
-    protected com.shiprocket.flink.util.CustomTopicSerializer createTopicSerializer(String fallbackTopic, String[] outputTopics, 
+    protected org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema<GenericRecord> createTopicSerializer(String fallbackTopic, String[] outputTopics, 
                                                         Schema fallbackSchema, Schema outputSchema) {
         // This method is not used for NDR pipeline, but kept for compatibility
         return null;

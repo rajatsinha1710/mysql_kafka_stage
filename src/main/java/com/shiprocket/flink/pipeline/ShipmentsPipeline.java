@@ -117,7 +117,7 @@ public class ShipmentsPipeline extends AbstractPipeline {
     }
     
     @Override
-    protected com.shiprocket.flink.util.CustomTopicSerializer createTopicSerializer(String fallbackTopic, String[] outputTopics, 
+    protected org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema<GenericRecord> createTopicSerializer(String fallbackTopic, String[] outputTopics, 
                                                         Schema fallbackSchema, Schema outputSchema) {
         return new ShipmentsTopicSerializer(
             fallbackTopic,

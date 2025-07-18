@@ -70,7 +70,7 @@ public abstract class AbstractPipeline implements BasePipeline {
     /**
      * Create topic serializer - to be implemented by subclasses
      */
-    protected abstract com.shiprocket.flink.util.CustomTopicSerializer createTopicSerializer(
+    protected abstract org.apache.flink.connector.kafka.sink.KafkaRecordSerializationSchema<GenericRecord> createTopicSerializer(
         String fallbackTopic, String[] outputTopics, Schema fallbackSchema, Schema outputSchema);
     
     /**

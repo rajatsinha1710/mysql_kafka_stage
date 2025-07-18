@@ -9,7 +9,6 @@ import de.javakaffee.kryoserializers.UnmodifiableCollectionsSerializer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
-import javax.annotation.Nullable;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
@@ -26,7 +25,6 @@ import org.apache.flink.streaming.api.datastream.SingleOutputStreamOperator;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
-import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
@@ -197,14 +195,14 @@ public class DataStream {
         return env.fromSource(source, WatermarkStrategy.noWatermarks(), "Kafka Source " + topic);
     }
 
-    private static @NotNull ConfluentRegistryAvroSerializationSchema<GenericRecord> getSchema(
-        String topic, Schema outputSchema, String schemaRegistryUrl) {
+    private static ConfluentRegistryAvroSerializationSchema<GenericRecord> getSchema(
+        String topic, Schema schema, String schemaRegistryUrl) {
         return ConfluentRegistryAvroSerializationSchema.forGeneric(
-            topic + "-value", outputSchema, schemaRegistryUrl
+            topic + "-value", schema, schemaRegistryUrl
         );
     }
 
-    private static @Nullable Properties loadProperties() throws IOException {
+    private static Properties loadProperties() throws IOException {
         Properties properties = new Properties();
         try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("application.properties")) {
             if (input == null) {

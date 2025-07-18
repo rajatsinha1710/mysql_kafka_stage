@@ -3,7 +3,7 @@ package com.shiprocket.flink.constants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.shiprocket.flink.stream.DataStream;
+
 
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaBuilder;
@@ -14,7 +14,7 @@ import java.io.InputStream;
 
 public class StaticData {
 
-  private static final Logger LOGGER = LoggerFactory.getLogger(DataStream.class.getName());
+      private static final Logger LOGGER = LoggerFactory.getLogger(StaticData.class);
   
 
   public static Schema getOutputSchema() {

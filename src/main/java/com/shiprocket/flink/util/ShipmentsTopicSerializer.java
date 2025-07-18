@@ -15,9 +15,10 @@ import com.shiprocket.flink.constants.AppConstants;
  * Custom topic serializer for shipments pipeline
  * Handles serialization of records to different Kafka topics based on conditions
  */
-public class ShipmentsTopicSerializer extends CustomTopicSerializer {
+public class ShipmentsTopicSerializer implements KafkaRecordSerializationSchema<GenericRecord> {
     private static final Logger LOGGER = LoggerFactory.getLogger(ShipmentsTopicSerializer.class);
 
+  private final String fallbackTopic;
   private final String topicD0D2;
   private final String topicD3D7;
   private final String topicD8D15;
@@ -40,7 +41,7 @@ public class ShipmentsTopicSerializer extends CustomTopicSerializer {
       ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD3D7,
       ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD8D15,
       ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD16D30) {
-    super(fallBackTopic, new String[]{topicD0D2, topicD3D7, topicD8D15, topicD16D30}, null, null);
+    this.fallbackTopic = fallBackTopic;
     this.topicD0D2 = topicD0D2;
     this.topicD3D7 = topicD3D7;
     this.topicD8D15 = topicD8D15;

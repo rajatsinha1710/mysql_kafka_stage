@@ -22,7 +22,7 @@ public class SimpleDBConnectionHandler {
     public static Connection getConnectionWithRetry(String pipeline, boolean useFallback) throws SQLException {
         return executeWithRetry(() -> {
             try {
-                return com.shiprocket.flink.db.MultiDatabaseManager.getConnection(pipeline, useFallback);
+                return com.shiprocket.flink.db.HikariCPManager.getConnection(pipeline, useFallback);
             } catch (SQLException e) {
                 throw new RuntimeException(e);
             }

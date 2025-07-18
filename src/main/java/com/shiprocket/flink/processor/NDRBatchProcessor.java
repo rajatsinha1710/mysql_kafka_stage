@@ -14,7 +14,7 @@ import java.util.Set;
 import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
 import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
 import org.apache.flink.util.OutputTag;
-import org.jetbrains.annotations.Nullable;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -220,7 +220,7 @@ public class NDRBatchProcessor extends KeyedProcessFunction<Long, GenericRecord,
         }
     }
 
-    private static @Nullable GenericRecord getFallbackRecord(Long ndrId, GenericRecord kafkaRecord,
+    private static GenericRecord getFallbackRecord(Long ndrId, GenericRecord kafkaRecord,
         Schema fallbackSchema, String operation, Long tsMsKafka, boolean useFallback) {
         GenericRecord valueRecord = (GenericRecord) kafkaRecord.get("after");
 

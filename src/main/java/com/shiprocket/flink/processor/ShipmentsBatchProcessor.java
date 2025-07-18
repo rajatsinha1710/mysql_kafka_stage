@@ -18,7 +18,7 @@ import java.util.UUID;
 import org.apache.flink.formats.avro.typeutils.GenericRecordAvroTypeInfo;
 import org.apache.flink.streaming.api.functions.KeyedProcessFunction;
 import org.apache.flink.util.OutputTag;
-import org.jetbrains.annotations.Nullable;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -175,7 +175,7 @@ finalRecord.put("ts_ms_merged_kafka", currentTimeK); // Only add for enriched re
     }
   }
 
-  private static @Nullable GenericRecord getFallbackRecord(Long shipmentId, GenericRecord kafkaRecord,
+      private static GenericRecord getFallbackRecord(Long shipmentId, GenericRecord kafkaRecord,
       Schema fallbackSchema, String operation, Long tsMsKafka, boolean useFallback) {
     GenericRecord valueRecord = (GenericRecord) kafkaRecord.get("after");
 
@@ -269,7 +269,7 @@ finalRecord.put("ts_ms_merged_kafka", currentTimeK); // Only add for enriched re
       Collector<GenericRecord> out)
       throws Exception {
     batchBuffer.add(record);
-    LOGGER.info("adding record: {},{},{}", record, System.currentTimeMillis(), batchStartTime);
+    LOGGER.info("adding records: {},{},{}", batchBuffer.size(), System.currentTimeMillis(), batchStartTime);
     if (batchBuffer.size() >= BATCH_SIZE_LIMIT || ((System.currentTimeMillis() - batchStartTime) >= TIMEOUT_LIMIT_MS)) {
       long batchProcessingStart = System.currentTimeMillis();
       MDC.put("BATCH-ID", UUID.randomUUID().toString());

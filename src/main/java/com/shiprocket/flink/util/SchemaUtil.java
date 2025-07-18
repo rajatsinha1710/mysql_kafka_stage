@@ -1,7 +1,7 @@
 package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.config.AppConfig;
-import com.shiprocket.flink.stream.DataStream;
+
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,7 +31,7 @@ public class SchemaUtil {
   }
 
   public static Schema getFallbackSchema() {
-    try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("shipmentsFallbackSchema.avsc")) {
+            try (InputStream input = SchemaUtil.class.getClassLoader().getResourceAsStream("shipmentsFallbackSchema.avsc")) {
       if (input != null) {
         return new Schema.Parser().parse(input);
       } else {
@@ -45,7 +45,7 @@ public class SchemaUtil {
   }
 
   public static Schema getNDRFallbackSchema() {
-    try (InputStream input = DataStream.class.getClassLoader().getResourceAsStream("ndrFallbackSchema.avsc")) {
+            try (InputStream input = SchemaUtil.class.getClassLoader().getResourceAsStream("ndrFallbackSchema.avsc")) {
       if (input != null) {
         return new Schema.Parser().parse(input);
       } else {

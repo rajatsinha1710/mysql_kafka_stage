@@ -3,6 +3,7 @@ package com.shiprocket.flink.util;
 import com.shiprocket.flink.db.HikariCPManager;
 import com.shiprocket.flink.config.AppConfig;
 import com.shiprocket.flink.constants.NDRStatusMapping;
+import com.google.common.collect.Lists;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,9 +68,9 @@ public class OptimizedNDRQueryUtil {
      */
     private static Map<Long, List<Map<String, Object>>> executeComprehensiveQuery(Set<Long> ndrIds) {
         Map<Long, List<Map<String, Object>>> results = new HashMap<>();
-        List<Set<Long>> batches = createBatches(ndrIds, BATCH_SIZE);
+        List<List<Long>> batches = createBatches(ndrIds, BATCH_SIZE);
         
-        for (Set<Long> batch : batches) {
+        for (List<Long> batch : batches) {
             String ndrIdsList = batch.stream()
                     .map(String::valueOf)
                     .collect(Collectors.joining(","));
@@ -234,30 +235,20 @@ public class OptimizedNDRQueryUtil {
             Map<String, Object> baseRecord = records.get(0);
             Map<String, Object> enrichedRecord = new HashMap<>();
             
-            // Copy base NDR data
-            enrichedRecord.put("ndr_id", baseRecord.get("ndr_id"));
-            enrichedRecord.put("shipment_id", baseRecord.get("shipment_id"));
-            enrichedRecord.put("status", baseRecord.get("status"));
-            enrichedRecord.put("awb_code", baseRecord.get("awb_code"));
-            enrichedRecord.put("attempts", baseRecord.get("attempts"));
+            // Step 1: Process all base data in one comprehensive function
+            processAllBaseData(enrichedRecord, baseRecord);
             
-            // Copy shipment data
-            enrichedRecord.put("shipments_status", baseRecord.get("shipments_status"));
-            enrichedRecord.put("awb_assign_date", baseRecord.get("awb_assign_date"));
-            enrichedRecord.put("sr_courier_id", baseRecord.get("sr_courier_id"));
-            enrichedRecord.put("courier", baseRecord.get("courier"));
-            enrichedRecord.put("company_id", baseRecord.get("company_id"));
-            enrichedRecord.put("shipped_date", baseRecord.get("shipped_date"));
+            // Step 2: Process attempt-wise data (both SQL logics) in a single pass
+            processAttemptWiseDataMerged(enrichedRecord, records);
             
-            // Copy order and courier data
-            enrichedRecord.put("payment_method", baseRecord.get("payment_method"));
-            enrichedRecord.put("mode", baseRecord.get("mode"));
-            enrichedRecord.put("zone", baseRecord.get("zone"));
-            
-            // Process complex business logic
-            processAttemptWiseData(enrichedRecord, records);
+            // Step 3: Process buyer positive requests
             processBuyerPositiveRequests(enrichedRecord, records);
+            
+            // Step 4: Process seller reattempts
             processSellerReattempts(enrichedRecord, records);
+            
+            // Step 5: Process latest ShipRocket reason (if needed)
+            processLatestShipRocketReason(enrichedRecord, baseRecord);
             
             enrichedData.put(ndrId, enrichedRecord);
         }
@@ -266,243 +257,207 @@ public class OptimizedNDRQueryUtil {
     }
 
     /**
-     * Process attempt-wise data (complex business logic in Java)
-     * This implements the same logic as the SQL CTEs: attempt_wise_data, attempt_filtered, attempt_aggregated
+     * Process all base data in one comprehensive function
+     * This consolidates all the separate data copying functions into one efficient method
+     * Equivalent to: INSERT + multiple UPDATE operations from the SQL script
      */
-    private static void processAttemptWiseData(Map<String, Object> record, List<Map<String, Object>> records) {
-        // Step 1: Create attempt_wise_data equivalent
-        List<Map<String, Object>> attemptWiseData = new ArrayList<>();
-        for (Map<String, Object> r : records) {
-            Map<String, Object> attemptRecord = new HashMap<>(r);
-            // Add is_srndr20 flag (equivalent to SQL logic)
-            boolean isSrndr20 = "SRNDR20".equals(r.get("latest_shiprocket_status_id"));
-            attemptRecord.put("is_srndr20", isSrndr20 ? 1 : 0);
-            attemptWiseData.add(attemptRecord);
-        }
+    private static void processAllBaseData(Map<String, Object> record, Map<String, Object> baseRecord) {
+        // Base NDR data (essential fields only)
+        record.put("ndr_id", baseRecord.get("ndr_id"));
+        record.put("shipment_id", baseRecord.get("shipment_id"));
+        record.put("status", baseRecord.get("status"));
+        record.put("awb_code", baseRecord.get("awb_code"));
+        record.put("attempts", baseRecord.get("attempts"));
         
-        // Step 2: Create attempt_filtered equivalent (with count_rows and total_srndr20)
-        Map<String, Map<String, Object>> attemptFiltered = new HashMap<>();
-        for (Map<String, Object> r : attemptWiseData) {
-            Integer attempt = (Integer) r.get("attempt");
-            Long ndrId = (Long) r.get("ndr_id");
-            String key = ndrId + "_" + attempt;
-            
-            Map<String, Object> filtered = attemptFiltered.get(key);
-            if (filtered == null) {
-                filtered = new HashMap<>(r);
-                filtered.put("count_rows", 0);
-                filtered.put("total_srndr20", 0);
-                attemptFiltered.put(key, filtered);
-            }
-            
-            // Increment counters
-            filtered.put("count_rows", (Integer) filtered.get("count_rows") + 1);
-            if ((Integer) r.get("is_srndr20") == 1) {
-                filtered.put("total_srndr20", (Integer) filtered.get("total_srndr20") + 1);
-            }
-        }
+        // Shipment data (essential fields only)
+        record.put("shipments_status", baseRecord.get("shipments_status"));
+        record.put("awb_assign_date", baseRecord.get("awb_assign_date"));
+        record.put("sr_courier_id", baseRecord.get("sr_courier_id"));
+        record.put("courier", baseRecord.get("courier"));
+        record.put("company_id", baseRecord.get("company_id"));
+        record.put("shipped_date", baseRecord.get("shipped_date"));
         
-        // Step 3: Create attempt_aggregated equivalent
-        Map<Integer, List<Map<String, Object>>> attemptGroups = new HashMap<>();
-        for (Map<String, Object> filtered : attemptFiltered.values()) {
-            Integer attempt = (Integer) filtered.get("attempt");
-            Integer countRows = (Integer) filtered.get("count_rows");
-            Integer totalSrndr20 = (Integer) filtered.get("total_srndr20");
-            Integer isSrndr20 = (Integer) filtered.get("is_srndr20");
-            
-            // Apply the same filtering logic as SQL
-            boolean shouldInclude = (isSrndr20 == 0) || (isSrndr20 == 1 && countRows.equals(totalSrndr20));
-            if (shouldInclude) {
-                attemptGroups.computeIfAbsent(attempt, k -> new ArrayList<>()).add(filtered);
-            }
-        }
-        
-        // Step 4: Process each attempt with the same logic as SQL max/min functions
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            List<Map<String, Object>> attemptRecords = attemptGroups.getOrDefault(attempt, new ArrayList<>());
-            if (!attemptRecords.isEmpty()) {
-                processAttemptDataWithSQLLogic(record, attempt, attemptRecords, attemptWiseData);
-            }
-        }
-        
-        // Set latest status ID (same as SQL max function)
-        String latestStatusId = attemptWiseData.stream()
-                .map(r -> (String) r.get("latest_shiprocket_status_id"))
-                .filter(Objects::nonNull)
-                .max(String::compareTo)
-                .orElse(null);
-        
+        // Order and courier data (essential fields only)
+        record.put("payment_method", baseRecord.get("payment_method"));
+        record.put("mode", baseRecord.get("mode"));
+        record.put("zone", baseRecord.get("zone"));
+    }
+
+    /**
+     * Process latest ShipRocket reason (equivalent to UPDATE with NDR_STATUS_MAPPING)
+     */
+    private static void processLatestShipRocketReason(Map<String, Object> record, Map<String, Object> baseRecord) {
+        // Get the latest status ID from attempt-wise processing
+        String latestStatusId = (String) record.get("latest_shiprocket_status_id");
         if (latestStatusId != null) {
-            record.put("latest_shiprocket_status_id", latestStatusId);
+            record.put("latest_ndr_shiprocket_reason", latestStatusId);
             record.put("latest_shiprocket_reason", NDRStatusMapping.getStatusDescription(latestStatusId));
         }
     }
 
     /**
-     * Process data for a specific attempt using the same logic as SQL max/min functions
-     * This replicates the exact logic from SR_SP_REAL_TIME_NDR_PROC
+     * Merges the logic of processAttemptWiseDataLogic1 and processAttemptWiseDataLogic2
+     * into a single method for better performance and code reuse.
      */
-    private static void processAttemptDataWithSQLLogic(Map<String, Object> record, int attempt, 
-            List<Map<String, Object>> attemptRecords, List<Map<String, Object>> allRecords) {
-        
-        // Get all records for this attempt (including filtered ones)
-        List<Map<String, Object>> allAttemptRecords = allRecords.stream()
-                .filter(r -> attempt == (Integer) r.get("attempt"))
-                .collect(Collectors.toList());
-        
-        // Apply the same logic as SQL max/min functions from the stored procedure
-        switch (attempt) {
-            case 1:
-                // max(CASE WHEN attempt = 1 THEN id END) AS FIRST_NDR_ATTEMPT
-                Map<String, Object> firstAttempt = allAttemptRecords.stream()
-                        .filter(r -> r.get("nh_id") != null)
-                        .max((r1, r2) -> ((Long) r1.get("nh_id")).compareTo((Long) r2.get("nh_id")))
-                        .orElse(null);
-                if (firstAttempt != null) {
-                    record.put("ndr_raised_id_1", firstAttempt.get("nh_id"));
-                }
-                
-                // max(case when attempt = 1 then ndr_raised_at end) as first_ndr_raised
-                Map<String, Object> firstNdrRaised = allAttemptRecords.stream()
-                        .filter(r -> r.get("ndr_raised_at") != null)
-                        .max((r1, r2) -> ((Timestamp) r1.get("ndr_raised_at")).compareTo((Timestamp) r2.get("ndr_raised_at")))
-                        .orElse(null);
-                if (firstNdrRaised != null) {
-                    record.put("first_ndr_raised", firstNdrRaised.get("ndr_raised_at"));
-                }
-                
-                // count(case when attempt = 1 then 1 end) as count_first_ndr_raised
-                record.put("count_first_ndr_raised", allAttemptRecords.size());
-                
-                // Get action_by from the first record
-                if (!allAttemptRecords.isEmpty()) {
-                    record.put("first_action_by", allAttemptRecords.get(0).get("action_by"));
-                }
-                break;
-                
-            case 2:
-                // max(CASE WHEN attempt = 2 AND (is_SRNDR20 = 0 OR (is_SRNDR20 = 1 AND count_rows = total_SRNDR20)) THEN id END) AS SECOND_NDR_ATTEMPT
-                // This is already filtered in attemptRecords (equivalent to the WHERE clause)
-                Map<String, Object> secondAttempt = attemptRecords.stream()
-                        .filter(r -> r.get("nh_id") != null)
-                        .max((r1, r2) -> ((Long) r1.get("nh_id")).compareTo((Long) r2.get("nh_id")))
-                        .orElse(null);
-                if (secondAttempt != null) {
-                    record.put("ndr_raised_id_2", secondAttempt.get("nh_id"));
-                }
-                
-                // max(case when attempt = 2 then ndr_raised_at end) as second_ndr_raised
-                Map<String, Object> secondNdrRaised = allAttemptRecords.stream()
-                        .filter(r -> r.get("ndr_raised_at") != null)
-                        .max((r1, r2) -> ((Timestamp) r1.get("ndr_raised_at")).compareTo((Timestamp) r2.get("ndr_raised_at")))
-                        .orElse(null);
-                if (secondNdrRaised != null) {
-                    record.put("second_ndr_raised", secondNdrRaised.get("ndr_raised_at"));
-                }
-                
-                // count(case when attempt = 2 then 1 end) as count_second_ndr_raised
-                record.put("count_second_ndr_raised", allAttemptRecords.size());
-                
-                // Get action_by from the filtered record
-                if (!attemptRecords.isEmpty()) {
-                    record.put("second_action_by", attemptRecords.get(0).get("action_by"));
-                }
-                break;
-                
-            case 3:
-                // max(CASE WHEN attempt = 3 and count_rows != total_SRNDR20 THEN id else null END) AS THIRD_NDR_ATTEMPT
-                // This is already filtered in attemptRecords (equivalent to the WHERE clause)
-                Map<String, Object> thirdAttempt = attemptRecords.stream()
-                        .filter(r -> r.get("nh_id") != null)
-                        .max((r1, r2) -> ((Long) r1.get("nh_id")).compareTo((Long) r2.get("nh_id")))
-                        .orElse(null);
-                if (thirdAttempt != null) {
-                    record.put("ndr_raised_id_3", thirdAttempt.get("nh_id"));
-                }
-                
-                // max(case when attempt = 3 then ndr_raised_at end) as third_ndr_raised
-                Map<String, Object> thirdNdrRaised = allAttemptRecords.stream()
-                        .filter(r -> r.get("ndr_raised_at") != null)
-                        .max((r1, r2) -> ((Timestamp) r1.get("ndr_raised_at")).compareTo((Timestamp) r2.get("ndr_raised_at")))
-                        .orElse(null);
-                if (thirdNdrRaised != null) {
-                    record.put("third_ndr_raised", thirdNdrRaised.get("ndr_raised_at"));
-                }
-                
-                // count(case when attempt = 3 then 1 end) as count_third_ndr_raised
-                record.put("count_third_ndr_raised", allAttemptRecords.size());
-                
-                // Get action_by from the filtered record
-                if (!attemptRecords.isEmpty()) {
-                    record.put("third_action_by", attemptRecords.get(0).get("action_by"));
-                }
-                break;
+    private static void processAttemptWiseDataMerged(Map<String, Object> enrichedRecord, List<Map<String, Object>> records) {
+        // Group and aggregate in a single pass
+        Map<Integer, Integer> countRowsMap = new HashMap<>();
+        Map<Integer, Integer> totalSrndr20Map = new HashMap<>();
+        Map<Integer, List<Map<String, Object>>> attemptGroups = new HashMap<>();
+        for (Map<String, Object> r : records) {
+            Integer attempt = (Integer) r.get("attempt");
+            if (attempt == null) continue;
+            attemptGroups.computeIfAbsent(attempt, k -> new ArrayList<>()).add(r);
+            countRowsMap.put(attempt, countRowsMap.getOrDefault(attempt, 0) + 1);
+            if ("SRNDR20".equals(r.get("latest_shiprocket_status_id"))) {
+                totalSrndr20Map.put(attempt, totalSrndr20Map.getOrDefault(attempt, 0) + 1);
+            }
+        }
+        // For each attempt, compute both logics in a single pass
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            List<Map<String, Object>> group = attemptGroups.get(attempt);
+            if (group == null || group.isEmpty()) continue;
+            int countRows = countRowsMap.getOrDefault(attempt, 0);
+            int totalSrndr20 = totalSrndr20Map.getOrDefault(attempt, 0);
+            String prefix = (attempt == 1 ? "first" : attempt == 2 ? "second" : "third");
+            setAttemptWiseFields(enrichedRecord, group, attempt, countRows, totalSrndr20, prefix);
         }
     }
+
+    // Helper to set all per-attempt fields for both logics
+    private static void setAttemptWiseFields(Map<String, Object> enrichedRecord, List<Map<String, Object>> group, int attempt, int countRows, int totalSrndr20, String prefix) {
+        // Logic 1: max nh_id (with filtering for attempts 2/3)
+        Map<String, Object> maxRecord = null;
+        Long maxNhId = null;
+        // Logic 2: min nh_id (with SQL filter)
+        Map<String, Object> minRecord = null;
+        Long minNhId = null;
+        for (Map<String, Object> r : group) {
+            Object nhIdObj = r.get("nh_id");
+            if (nhIdObj == null) continue;
+            long nhId = (Long) nhIdObj;
+            boolean isSrndr20 = "SRNDR20".equals(r.get("latest_shiprocket_status_id"));
+            
+            // Logic 1: max nh_id
+            if (attempt == 1 || (countRows != totalSrndr20)) {
+                if (maxNhId == null || nhId > maxNhId) {
+                    maxNhId = nhId;
+                    maxRecord = r;
+                }
+            }
+            
+            // Logic 2: min nh_id
+            if (!isSrndr20 || (isSrndr20 && countRows == totalSrndr20)) {
+                if (minNhId == null || nhId < minNhId) {
+                    minNhId = nhId;
+                    minRecord = r;
+                }
+            }
+        }
+        
+        // Set count fields (for analytics)
+        enrichedRecord.put("count_" + prefix + "_ndr_raised", countRows);
+        
+        // Set logic1 fields
+        if (maxRecord != null) {
+            enrichedRecord.put("nh_id_" + attempt, maxRecord.get("nh_id"));
+            enrichedRecord.put(prefix+ "_ndr_courier_reason", maxRecord.get("reason"));
+            enrichedRecord.put(prefix + "_action_by", maxRecord.get("action_by"));
+            enrichedRecord.put(prefix + "_action", maxRecord.get("action"));
+        }
+        // Set logic2 fields
+        if (minRecord != null) {
+            enrichedRecord.put("ndr_raised_id_" + attempt, minRecord.get("nh_id"));
+            enrichedRecord.put(prefix + "_ndr_raised", minRecord.get("ndr_raised_at"));
+        }
+    }
+
 
     /**
      * Process buyer positive requests (complex business logic in Java)
      * This implements the same logic as the SQL buyer_positive_requests CTE
+     * 
+     * SQL Logic:
+     * 1. Create temp table with MAX(id) for each ndr_id + attempt (BPR_ID logic)
+     * 2. Only process records where a.id = b.bpr_id (JOIN condition)
+     * 3. Apply MAX aggregation per attempt
      */
     private static void processBuyerPositiveRequests(Map<String, Object> record, List<Map<String, Object>> records) {
-        // Filter records where action_by = 2 and action = 're-attempt' (same as SQL WHERE clause)
-        List<Map<String, Object>> buyerRequests = records.stream()
-                .filter(r -> Integer.valueOf(2).equals(r.get("action_by")) && "re-attempt".equals(r.get("action")))
-                .collect(Collectors.toList());
+        // Filter buyer records once and find MAX(id) for each ndr_id + attempt combination
+        Map<String, Long> bprIdByNdrAndAttempt = new HashMap<>();
+        List<Map<String, Object>> buyerRecords = new ArrayList<>();
         
-        if (!buyerRequests.isEmpty()) {
-            // Group by attempt and apply max functions (same as SQL CASE statements)
-            Map<Integer, List<Map<String, Object>>> attemptGroups = new HashMap<>();
-            for (Map<String, Object> r : buyerRequests) {
-                Integer attempt = (Integer) r.get("attempt");
-                if (attempt != null) {
-                    attemptGroups.computeIfAbsent(attempt, k -> new ArrayList<>()).add(r);
+        for (Map<String, Object> r : records) {
+            if (!Integer.valueOf(2).equals(r.get("action_by")) || !"re-attempt".equals(r.get("action"))) {
+                continue;
+            }
+            
+            Long ndrId = (Long) r.get("ndr_id");
+            Integer attempt = (Integer) r.get("attempt");
+            Long recordId = (Long) r.get("nh_id");
+            
+            if (ndrId == null || attempt == null || recordId == null || attempt < 1 || attempt > 3) {
+                continue;
+            }
+            
+            buyerRecords.add(r);
+            
+            // Track MAX(id) for this ndr_id + attempt combination
+            String key = ndrId + "_" + attempt;
+            Long existingMaxId = bprIdByNdrAndAttempt.get(key);
+            if (existingMaxId == null || recordId > existingMaxId) {
+                bprIdByNdrAndAttempt.put(key, recordId);
+            }
+        }
+        
+        // Process only records that match the BPR_ID logic and apply MAX aggregation
+        Map<Integer, Map<String, Object>> maxValuesByAttempt = new HashMap<>();
+        
+        for (Map<String, Object> r : buyerRecords) {
+            Long ndrId = (Long) r.get("ndr_id");
+            Integer attempt = (Integer) r.get("attempt");
+            Long recordId = (Long) r.get("nh_id");
+            
+            // Check if this record is the MAX(id) for its ndr_id + attempt combination
+            String key = ndrId + "_" + attempt;
+            Long expectedBprId = bprIdByNdrAndAttempt.get(key);
+            if (!recordId.equals(expectedBprId)) {
+                continue;
+            }
+            
+            // Apply MAX aggregation per attempt - store max values directly
+            Map<String, Object> existingMax = maxValuesByAttempt.get(attempt);
+            if (existingMax == null) {
+                existingMax = new HashMap<>();
+                maxValuesByAttempt.put(attempt, existingMax);
+            }
+            
+            Object actionCreatedAt = r.get("action_created_at");
+            if (actionCreatedAt != null) {
+                Timestamp existingRequest = (Timestamp) existingMax.get("request");
+                if (existingRequest == null || ((Timestamp) actionCreatedAt).compareTo(existingRequest) > 0) {
+                    existingMax.put("request", actionCreatedAt);
                 }
             }
             
-            // Process each attempt with max functions (same as SQL CASE statements)
-            for (int attempt = 1; attempt <= 3; attempt++) {
-                List<Map<String, Object>> attemptRecords = attemptGroups.getOrDefault(attempt, new ArrayList<>());
-                if (!attemptRecords.isEmpty()) {
-                    // max(case when attempt = X then action_created_at end) as X_buyer_positive_request
-                    Map<String, Object> maxRequest = attemptRecords.stream()
-                            .filter(r -> r.get("action_created_at") != null)
-                            .max((r1, r2) -> ((Timestamp) r1.get("action_created_at")).compareTo((Timestamp) r2.get("action_created_at")))
-                            .orElse(null);
-                    
-                    // max(case when attempt = X then source end) as X_bpr_source
-                    Map<String, Object> maxSource = attemptRecords.stream()
-                            .filter(r -> r.get("source") != null)
-                            .max((r1, r2) -> ((String) r1.get("source")).compareTo((String) r2.get("source")))
-                            .orElse(null);
-                    
-                    switch (attempt) {
-                        case 1:
-                            if (maxRequest != null) {
-                                record.put("first_buyer_positive_request", maxRequest.get("action_created_at"));
-                            }
-                            if (maxSource != null) {
-                                record.put("first_bpr_source", maxSource.get("source"));
-                            }
-                            break;
-                        case 2:
-                            if (maxRequest != null) {
-                                record.put("second_buyer_positive_request", maxRequest.get("action_created_at"));
-                            }
-                            if (maxSource != null) {
-                                record.put("second_bpr_source", maxSource.get("source"));
-                            }
-                            break;
-                        case 3:
-                            if (maxRequest != null) {
-                                record.put("third_buyer_positive_request", maxRequest.get("action_created_at"));
-                            }
-                            if (maxSource != null) {
-                                record.put("third_bpr_source", maxSource.get("source"));
-                            }
-                            break;
-                    }
+            Object source = r.get("source");
+            if (source != null) {
+                String existingSource = (String) existingMax.get("source");
+                if (existingSource == null || ((String) source).compareTo(existingSource) > 0) {
+                    existingMax.put("source", source);
                 }
+            }
+        }
+        
+        // Set the results
+        String[] attemptNames = {"first", "second", "third"};
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            String attemptName = attemptNames[attempt - 1];
+            
+            Map<String, Object> maxValues = maxValuesByAttempt.get(attempt);
+            if (maxValues != null) {
+                record.put(attemptName + "_buyer_positive_request", maxValues.get("request"));
+                record.put(attemptName + "_bpr_source", maxValues.get("source"));
             }
         }
     }
@@ -512,46 +467,58 @@ public class OptimizedNDRQueryUtil {
      * This implements the same logic as the SQL seller_reattempts CTE
      */
     private static void processSellerReattempts(Map<String, Object> record, List<Map<String, Object>> records) {
-        // Filter records where action_by = 1 and action = 're-attempt' (same as SQL WHERE clause)
-        List<Map<String, Object>> sellerRequests = records.stream()
-                .filter(r -> Integer.valueOf(1).equals(r.get("action_by")) && "re-attempt".equals(r.get("action")))
-                .collect(Collectors.toList());
+        // Single pass to find min and max timestamps
+        Timestamp firstRequest = null;
+        Timestamp latestRequest = null;
         
-        if (!sellerRequests.isEmpty()) {
-            // min(action_created_at) as first_seller_reattempt_request
-            Map<String, Object> firstRequest = sellerRequests.stream()
-                    .filter(r -> r.get("action_created_at") != null)
-                    .min((r1, r2) -> ((Timestamp) r1.get("action_created_at")).compareTo((Timestamp) r2.get("action_created_at")))
-                    .orElse(null);
-            
-            // max(action_created_at) as latest_seller_reattempt_request
-            Map<String, Object> latestRequest = sellerRequests.stream()
-                    .filter(r -> r.get("action_created_at") != null)
-                    .max((r1, r2) -> ((Timestamp) r1.get("action_created_at")).compareTo((Timestamp) r2.get("action_created_at")))
-                    .orElse(null);
-            
-            if (firstRequest != null) {
-                record.put("first_seller_reattempt_request", firstRequest.get("action_created_at"));
+        for (Map<String, Object> r : records) {
+            if (!Integer.valueOf(1).equals(r.get("action_by")) || !"re-attempt".equals(r.get("action"))) {
+                continue;
             }
-            if (latestRequest != null) {
-                record.put("latest_seller_reattempt_request", latestRequest.get("action_created_at"));
+            
+            Object actionCreatedAt = r.get("action_created_at");
+            if (actionCreatedAt == null) {
+                continue;
             }
+            
+            Timestamp timestamp = (Timestamp) actionCreatedAt;
+            
+            if (firstRequest == null || timestamp.before(firstRequest)) {
+                firstRequest = timestamp;
+            }
+            
+            if (latestRequest == null || timestamp.after(latestRequest)) {
+                latestRequest = timestamp;
+            }
+        }
+        
+        if (firstRequest != null) {
+            record.put("first_seller_reattempt_request", firstRequest);
+        }
+        if (latestRequest != null) {
+            record.put("latest_seller_reattempt_request", latestRequest);
         }
     }
 
     /**
      * Create batches for processing large sets of IDs
      */
-    private static List<Set<Long>> createBatches(Set<Long> items, int batchSize) {
-        List<Set<Long>> batches = new ArrayList<>();
-        List<Long> itemList = new ArrayList<>(items);
-        
-        for (int i = 0; i < itemList.size(); i += batchSize) {
-            int end = Math.min(i + batchSize, itemList.size());
-            Set<Long> batch = new HashSet<>(itemList.subList(i, end));
-            batches.add(batch);
+    private static List<List<Long>> createBatches(Set<Long> items, int batchSize) {
+        if (items.size() <= batchSize) {
+            return Collections.singletonList(new ArrayList<>(items));
         }
         
-        return batches;
+        return Lists.partition(new ArrayList<>(items), batchSize);
+    }
+
+
+
+    /**
+     * Simplified data processing - just return the enriched data
+     * The main getEnrichedNdrData method already handles all necessary processing
+     */
+    public static Map<Long, Map<String, Object>> processCompleteNdrData(Set<Long> ndrIds, boolean useFallback) throws SQLException {
+        // The main method already handles all necessary processing
+        return getEnrichedNdrData(ndrIds, useFallback);
     }
 } 

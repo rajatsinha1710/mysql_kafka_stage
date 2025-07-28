@@ -1,6 +1,7 @@
 package com.shiprocket.flink.util;
 
 import com.shiprocket.flink.db.HikariCPManager;
+import com.shiprocket.flink.config.AppConfig;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -11,26 +12,39 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class MysqlQueryUtil {
+/**
+ * Utility class for shipments database queries
+ * Uses default database configuration (primary/fallback) for shipments pipeline
+ */
+public class ShipmentsQueryUtil {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(MysqlQueryUtil.class.getName());
-    private static final DataSource primaryDataSource = HikariCPManager.getPrimaryDataSource();
-    private static final DataSource fallbackDataSource = HikariCPManager.getFallbackDataSource();
+    private static final Logger LOGGER = LoggerFactory.getLogger(ShipmentsQueryUtil.class.getName());
+    
+    // Use default database configuration for shipments pipeline
+    private static final String SHIPMENTS_PIPELINE = "default";
+
+    /**
+     * Get the database schema name from configuration
+     * Uses default database configuration for shipments pipeline
+     */
+    private static String getDatabaseSchema() {
+        return AppConfig.getDatabaseSchema(SHIPMENTS_PIPELINE, false);
+    }
 
     // Output should be shipment Id to Row. Map<String, Map<String, Object> >
     public static Map<Long, Map<String, Object>> queryForBatchEnrichment(Set<Long> shipmentIds, boolean useFallback)
         throws SQLException {
-        DataSource dataSource = useFallback ? fallbackDataSource : primaryDataSource;
         Map<Long, Map<String, Object>> results = new HashMap<>();
 
         if (shipmentIds.isEmpty()) return results;
 
         String placeholders = shipmentIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        String schema = getDatabaseSchema();
+        
         String query = "SELECT \n"
             + "    shipments.id AS s_id,\n"
             + "    shipments.order_id AS s_order_id,\n"
@@ -98,67 +112,75 @@ public class MysqlQueryUtil {
             + "        ELSE 'Unknown'\n"
             + "    END AS couriers_source\n"
             + "\n"
-            + "FROM multichannel.shipments shipments\n"
-            + "LEFT JOIN multichannel.awbs awbs\n"
+            + "FROM " + schema + ".shipments shipments\n"
+            + "LEFT JOIN " + schema + ".awbs awbs\n"
             + "  ON shipments.id = awbs.shipment_id\n"
             + " AND shipments.awb = awbs.awb_code\n"
-            + "LEFT JOIN multichannel.ownkey_awbs ownkey_awbs\n"
+            + "LEFT JOIN " + schema + ".ownkey_awbs ownkey_awbs\n"
             + "  ON shipments.id = ownkey_awbs.shipment_id\n"
             + " AND shipments.awb = ownkey_awbs.awb_code\n"
-            + "LEFT JOIN multichannel.orders orders\n"
+            + "LEFT JOIN " + schema + ".orders orders\n"
             + "  ON shipments.order_id = orders.id\n"
-            + "LEFT JOIN multichannel.channels channels\n"
+            + "LEFT JOIN " + schema + ".channels channels\n"
             + "  ON channels.id = orders.channel_id\n"
             + " AND orders.company_id = channels.company_id\n"
-            + "LEFT JOIN multichannel.base_channels base_channels\n"
+            + "LEFT JOIN " + schema + ".base_channels base_channels\n"
             + "  ON channels.base_channel_code = base_channels.code\n"
-            + "LEFT JOIN multichannel.awb_rates awb_rates\n"
+            + "LEFT JOIN " + schema + ".awb_rates awb_rates\n"
             + "  ON awb_rates.awb_code = shipments.awb\n"
             + " AND awb_rates.awb_id = awbs.id\n"
-            + "LEFT JOIN multichannel.couriers couriers\n"
+            + "LEFT JOIN " + schema + ".couriers couriers\n"
             + "  ON couriers.id = shipments.sr_courier_id\n"
-            + "LEFT JOIN multichannel.ownkey_couriers ownkey_couriers\n"
+            + "LEFT JOIN " + schema + ".ownkey_couriers ownkey_couriers\n"
             + "  ON ownkey_couriers.id = shipments.sr_courier_id\n"
-            + "LEFT JOIN multichannel.awb_metadata awb_metadata\n"
+            + "LEFT JOIN " + schema + ".awb_metadata awb_metadata\n"
             + "  ON awb_metadata.awb_code = awbs.awb_code\n"
             + "  WHERE shipments.id IN (" + placeholders + ");";
 
-        LOGGER.info("Querying DB for " + shipmentIds.size() + " shipments");
+        LOGGER.info("Querying DB for " + shipmentIds.size() + " shipments using schema: " + schema);
 
         long startTime = System.currentTimeMillis();
 
-        try (Connection connection = dataSource.getConnection();
-            PreparedStatement ps = connection.prepareStatement(query)) {
+        // Use retry logic for database operations
+        Map<Long, Map<String, Object>> result = SimpleDBConnectionHandler.executeWithRetry(() -> {
+            try (Connection connection = HikariCPManager.getConnection(SHIPMENTS_PIPELINE, useFallback);
+                 PreparedStatement ps = connection.prepareStatement(query)) {
 
-            int idx = 1;
-            for (Long id : shipmentIds) ps.setLong(idx++, id);
+                int idx = 1;
+                for (Long id : shipmentIds) ps.setLong(idx++, id);
 
-            long startResultTime = System.currentTimeMillis();
-            ResultSet rs = ps.executeQuery();
-            LOGGER.info("Time taken to fetch DB records : {} ms", System.currentTimeMillis() - startResultTime);
+                long startResultTime = System.currentTimeMillis();
+                ResultSet rs = ps.executeQuery();
+                LOGGER.info("Time taken to fetch DB records : {} ms", System.currentTimeMillis() - startResultTime);
 
-            ResultSetMetaData rsmd = rs.getMetaData();
-            int columnsCount = rsmd.getColumnCount();
+                ResultSetMetaData rsmd = rs.getMetaData();
+                int columnsCount = rsmd.getColumnCount();
 
-            while (rs.next()) {
-                Long shipmentId = rs.getLong("s_id");
-                Map<String, Object> row = new HashMap<>();
-                for (int i = 1; i <= columnsCount; i++) {
-                    row.put(rsmd.getColumnLabel(i), rs.getObject(i));
+                while (rs.next()) {
+                    Long shipmentId = rs.getLong("s_id");
+                    Map<String, Object> row = new HashMap<>();
+                    for (int i = 1; i <= columnsCount; i++) {
+                        row.put(rsmd.getColumnLabel(i), rs.getObject(i));
+                    }
+                    results.put(shipmentId, row);
                 }
-                results.put(shipmentId, row);
-            }
-            Set<Long> foundIds = results.keySet();
-            List<Long> missingIds = shipmentIds.stream()
-                .filter(id -> !foundIds.contains(id))
-                .collect(Collectors.toList());
+                Set<Long> foundIds = results.keySet();
+                List<Long> missingIds = shipmentIds.stream()
+                    .filter(id -> !foundIds.contains(id))
+                    .collect(Collectors.toList());
 
-            if (!missingIds.isEmpty()) {
-                LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}, Missing: {}", missingIds.size(), missingIds);
+                if (!missingIds.isEmpty()) {
+                    LOGGER.warn("No data found in DB for few shipment IDs. Missing Ids: {}", missingIds.size());
+                }
+                
+                return results;
+            } catch (SQLException e) {
+                LOGGER.error("Database operation failed for shipments query: {}", e.getMessage());
+                throw new RuntimeException(e);
             }
-        }
+        }, SHIPMENTS_PIPELINE, "queryForBatchEnrichment", shipmentIds);
         LOGGER.info("Time Taken to Process DB call {} ms", System.currentTimeMillis() - startTime);
-
-        return results;
+        
+        return result;
     }
 }

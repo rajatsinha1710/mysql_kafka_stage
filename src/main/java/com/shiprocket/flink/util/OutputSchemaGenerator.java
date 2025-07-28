@@ -30,7 +30,7 @@ public class OutputSchemaGenerator {
   public static Schema generateOutputSchema() throws Exception {
     List<Field> allFields = new ArrayList<>();
 
-    try (Connection conn = HikariCPManager.getPrimaryDataSource().getConnection()) {
+    try (Connection conn = HikariCPManager.getConnection("shipments", false)) {
       DatabaseMetaData metaData = conn.getMetaData();
       for (String table : TABLE_PREFIXES.keySet()) {
         allFields.addAll(fetchMySQLFields(metaData, table, TABLE_PREFIXES.get(table)));

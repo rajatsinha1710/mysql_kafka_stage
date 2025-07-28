@@ -11,7 +11,22 @@ public final class DateTimeUtils {
     private DateTimeUtils() {}
 
     public static String formatDateTime(String dateTime) {
-        return dateTime.replace("T", " ").replace("Z", "");
+        // Handle ISO format with T and Z: "2024-12-19T15:30:45.123Z"
+        // Convert to: "2024-12-19 15:30:45"
+        String formatted = dateTime.replace("T", " ").replace("Z", "");
+        
+        // Remove milliseconds if present (everything after the dot)
+        if (formatted.contains(".")) {
+            formatted = formatted.substring(0, formatted.indexOf("."));
+        }
+        
+        // Ensure we have the correct format: "yyyy-MM-dd HH:mm:ss"
+        if (formatted.length() > 19) {
+            formatted = formatted.substring(0, 19);
+        }
+        
+        // Removed debug logging for production performance
+        return formatted;
     }
 
     public static long getEpochMillis(String dateTimeStr) {

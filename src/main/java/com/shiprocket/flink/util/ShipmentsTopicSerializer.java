@@ -6,12 +6,19 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.flink.formats.avro.registry.confluent.ConfluentRegistryAvroSerializationSchema;
 import java.time.ZonedDateTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.shiprocket.flink.constants.AppConstants;
 
-public class CustomTopicSerializer implements KafkaRecordSerializationSchema<GenericRecord> {
+/**
+ * Custom topic serializer for shipments pipeline
+ * Handles serialization of records to different Kafka topics based on conditions
+ */
+public class ShipmentsTopicSerializer implements KafkaRecordSerializationSchema<GenericRecord> {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ShipmentsTopicSerializer.class);
 
-  private final String fallBackTopic;
+  private final String fallbackTopic;
   private final String topicD0D2;
   private final String topicD3D7;
   private final String topicD8D15;
@@ -23,7 +30,7 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
   private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD8D15;
   private final ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD16D30;
 
-  public CustomTopicSerializer(
+  public ShipmentsTopicSerializer(
       String fallBackTopic,
       String topicD0D2,
       String topicD3D7,
@@ -34,7 +41,7 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
       ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD3D7,
       ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD8D15,
       ConfluentRegistryAvroSerializationSchema<GenericRecord> schemaD16D30) {
-    this.fallBackTopic = fallBackTopic;
+    this.fallbackTopic = fallBackTopic;
     this.topicD0D2 = topicD0D2;
     this.topicD3D7 = topicD3D7;
     this.topicD8D15 = topicD8D15;
@@ -56,7 +63,7 @@ public class CustomTopicSerializer implements KafkaRecordSerializationSchema<Gen
     String customFlag = custom != null && custom.get("flag") != null ? custom.get("flag").toString() : null;
     Object keyField;
     if(AppConstants.NO_DB_RECORD_FLAG.equals(customFlag)) {
-      selectedTopic = fallBackTopic;
+      selectedTopic = fallbackTopic;
       valueBytes = fallBackSchema.serialize(element);
      if( element.get("after")!=null && ((GenericRecord) element.get("after")).get("id")!=null) {
        keyField = ((GenericRecord) element.get("after")).get("id");

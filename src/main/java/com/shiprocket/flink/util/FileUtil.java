@@ -1,26 +1,26 @@
 package com.shiprocket.flink.util;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.stream.Collectors;
 
-import com.shiprocket.flink.processor.BatchProcessor;
-
+import com.shiprocket.flink.processor.ShipmentsBatchProcessor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class FileUtil {
+    private static final Logger LOGGER = LoggerFactory.getLogger(FileUtil.class);
 
-  public static String readFileFromResources(String fileName) {
-    InputStream inputStream = BatchProcessor.class.getClassLoader().getResourceAsStream(fileName);
-    if (inputStream == null) {
-      throw new IllegalArgumentException("File not found: " + fileName);
+    public static String readFileFromResources(String fileName) {
+        InputStream inputStream = ShipmentsBatchProcessor.class.getClassLoader().getResourceAsStream(fileName);
+        if (inputStream == null) {
+            LOGGER.error("Could not find file: {}", fileName);
+            return null;
+        }
+        try {
+            return new String(inputStream.readAllBytes());
+        } catch (IOException e) {
+            LOGGER.error("Error reading file: {}", fileName, e);
+            return null;
+        }
     }
-    try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-      return reader.lines().collect(Collectors.joining("\n"));
-    } catch (IOException e) {
-      throw new RuntimeException("Error reading file: " + fileName, e);
-    }
-  }
 }

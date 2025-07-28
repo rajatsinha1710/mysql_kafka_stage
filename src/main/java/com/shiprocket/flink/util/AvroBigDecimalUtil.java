@@ -80,8 +80,6 @@ public class AvroBigDecimalUtil {
             return null;
         }
 
-        LOGGER.debug("{} , {}, {}", key, value, value.getClass().getName());
-
         if (value instanceof Boolean) {
             return (boolean) value ? 1 : 0;
         } else if (value instanceof BigDecimal) {
